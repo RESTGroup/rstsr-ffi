@@ -8,6 +8,7 @@ members = [
     "rstsr-blis-ffi",
     "rstsr-aocl-ffi",
     "rstsr-kml-ffi",
+    "rstsr-accelerate-ffi",
 ]
 
 [workspace.package]
