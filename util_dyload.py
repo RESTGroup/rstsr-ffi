@@ -184,6 +184,9 @@ pub struct DyLoadLib {{
 //!
 //! This file is generated automatically.
 
+// the whole symbol table is built on the stack once, by design
+#![allow(clippy::large_unopt_stack_frames)]
+
 use super::*;
 use libloading::{{Library, Symbol}};
 
