@@ -24,3 +24,25 @@ jobs:
         run: rustup component add clippy
       - name: clippy
         run: cargo clippy --all-targets --all-features -- -D warnings
+      # `--all-features` enables `dynamic_loading`, which compiles the generated declarations out;
+      # this crate's declarations must also compile for the default feature set (what docs.rs builds).
+      - name: clippy (rstsr-accelerate-ffi, default features)
+        run: cargo clippy -p rstsr-accelerate-ffi -- -D warnings
+
+  # The Accelerate bindings compile anywhere but only link on macOS.
+  test-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clippy
+        run: rustup component add clippy
+      - name: clippy
+        run: cargo clippy --all-targets --all-features -- -D warnings
+      - name: test (static, LP64)
+        run: cargo test -p rstsr-accelerate-ffi
+      - name: test (static, ILP64)
+        run: cargo test -p rstsr-accelerate-ffi --features ilp64
+      - name: test (dynamic loading, LP64)
+        run: cargo test -p rstsr-accelerate-ffi --features dynamic_loading
+      - name: test (dynamic loading, ILP64)
+        run: cargo test -p rstsr-accelerate-ffi --features dynamic_loading,ilp64

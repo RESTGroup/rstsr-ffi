@@ -2,8 +2,12 @@
 //!
 //! This file is generated automatically.
 
-// the whole symbol table is built on the stack once, by design
+// the whole symbol table is built on the stack once, by design; clippy renamed this lint both
+// ways across nightlies, so allow both spellings and whichever warning the running one raises
+#![allow(unknown_lints)]
+#![allow(renamed_and_removed_lints)]
 #![allow(clippy::large_unopt_stack_frames)]
+#![allow(clippy::large_stack_frames)]
 
 use super::*;
 use libloading::{Library, Symbol};
