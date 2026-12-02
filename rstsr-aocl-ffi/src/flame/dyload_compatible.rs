@@ -95,6 +95,14 @@ pub unsafe fn aocl_fla_finalize() {
     dyload_lib().aocl_fla_finalize.unwrap()()
 }
 
+pub unsafe fn fla_thread_get_num_threads() -> c_int {
+    dyload_lib().fla_thread_get_num_threads.unwrap()()
+}
+
+pub unsafe fn fla_thread_set_num_threads(n_threads: c_int) {
+    dyload_lib().fla_thread_set_num_threads.unwrap()(n_threads)
+}
+
 pub unsafe fn FLA_Thread_get_subrange(
     thread_ID: c_int,
     num_threads: c_int,
@@ -103,6 +111,26 @@ pub unsafe fn FLA_Thread_get_subrange(
     index: *mut fla_dim_t,
 ) {
     dyload_lib().FLA_Thread_get_subrange.unwrap()(thread_ID, num_threads, range, sub_range, index)
+}
+
+pub unsafe fn FLA_Thread_get_subrange_chunks(
+    thread_ID: c_int,
+    num_threads: c_int,
+    elem_size_in_bytes: usize,
+    range: fla_dim_t,
+    sub_range: *mut fla_dim_t,
+    index: *mut fla_dim_t,
+    thread_threshold: *mut fla_dim_t,
+) {
+    dyload_lib().FLA_Thread_get_subrange_chunks.unwrap()(
+        thread_ID,
+        num_threads,
+        elem_size_in_bytes,
+        range,
+        sub_range,
+        index,
+        thread_threshold,
+    )
 }
 
 pub unsafe fn FLA_Thread_optimum(family: API_ID, actual_num_threads: *mut c_int) {
@@ -5018,6 +5046,34 @@ pub unsafe fn aocl_lapack_clarf(
     work: *mut scomplex,
 ) {
     dyload_lib().aocl_lapack_clarf.unwrap()(side, m, n, v, incv, tau, c__, ldc, work)
+}
+
+pub unsafe fn aocl_lapack_clarf1f(
+    side: *mut c_char,
+    m: *mut aocl_int64_t,
+    n: *mut aocl_int64_t,
+    v: *mut scomplex,
+    incv: *mut aocl_int64_t,
+    tau: *mut scomplex,
+    c__: *mut scomplex,
+    ldc: *mut aocl_int64_t,
+    work: *mut scomplex,
+) {
+    dyload_lib().aocl_lapack_clarf1f.unwrap()(side, m, n, v, incv, tau, c__, ldc, work)
+}
+
+pub unsafe fn aocl_lapack_clarf1l(
+    side: *mut c_char,
+    m: *mut aocl_int64_t,
+    n: *mut aocl_int64_t,
+    v: *mut scomplex,
+    incv: *mut aocl_int64_t,
+    tau: *mut scomplex,
+    c__: *mut scomplex,
+    ldc: *mut aocl_int64_t,
+    work: *mut scomplex,
+) {
+    dyload_lib().aocl_lapack_clarf1l.unwrap()(side, m, n, v, incv, tau, c__, ldc, work)
 }
 
 pub unsafe fn aocl_lapack_clarfg(
@@ -11915,6 +11971,34 @@ pub unsafe fn aocl_lapack_dlarf(
     work: *mut doublereal,
 ) {
     dyload_lib().aocl_lapack_dlarf.unwrap()(side, m, n, v, incv, tau, c__, ldc, work)
+}
+
+pub unsafe fn aocl_lapack_dlarf1f(
+    side: *mut c_char,
+    m: *mut aocl_int64_t,
+    n: *mut aocl_int64_t,
+    v: *mut doublereal,
+    incv: *mut aocl_int64_t,
+    tau: *mut doublereal,
+    c__: *mut doublereal,
+    ldc: *mut aocl_int64_t,
+    work: *mut doublereal,
+) {
+    dyload_lib().aocl_lapack_dlarf1f.unwrap()(side, m, n, v, incv, tau, c__, ldc, work)
+}
+
+pub unsafe fn aocl_lapack_dlarf1l(
+    side: *mut c_char,
+    m: *mut aocl_int64_t,
+    n: *mut aocl_int64_t,
+    v: *mut doublereal,
+    incv: *mut aocl_int64_t,
+    tau: *mut doublereal,
+    c__: *mut doublereal,
+    ldc: *mut aocl_int64_t,
+    work: *mut doublereal,
+) {
+    dyload_lib().aocl_lapack_dlarf1l.unwrap()(side, m, n, v, incv, tau, c__, ldc, work)
 }
 
 pub unsafe fn aocl_lapack_dlarfg(
@@ -20073,6 +20157,20 @@ pub unsafe fn aocl_lapack_slarf1f(
     work: *mut real,
 ) {
     dyload_lib().aocl_lapack_slarf1f.unwrap()(side, m, n, v, incv, tau, c__, ldc, work)
+}
+
+pub unsafe fn aocl_lapack_slarf1l(
+    side: *mut c_char,
+    m: *mut aocl_int64_t,
+    n: *mut aocl_int64_t,
+    v: *mut real,
+    incv: *mut aocl_int64_t,
+    tau: *mut real,
+    c__: *mut real,
+    ldc: *mut aocl_int64_t,
+    work: *mut real,
+) {
+    dyload_lib().aocl_lapack_slarf1l.unwrap()(side, m, n, v, incv, tau, c__, ldc, work)
 }
 
 pub unsafe fn aocl_lapack_slarfg(
@@ -29551,6 +29649,34 @@ pub unsafe fn aocl_lapack_zlarf(
     dyload_lib().aocl_lapack_zlarf.unwrap()(side, m, n, v, incv, tau, c__, ldc, work)
 }
 
+pub unsafe fn aocl_lapack_zlarf1f(
+    side: *mut c_char,
+    m: *mut aocl_int64_t,
+    n: *mut aocl_int64_t,
+    v: *mut dcomplex,
+    incv: *mut aocl_int64_t,
+    tau: *mut dcomplex,
+    c__: *mut dcomplex,
+    ldc: *mut aocl_int64_t,
+    work: *mut dcomplex,
+) {
+    dyload_lib().aocl_lapack_zlarf1f.unwrap()(side, m, n, v, incv, tau, c__, ldc, work)
+}
+
+pub unsafe fn aocl_lapack_zlarf1l(
+    side: *mut c_char,
+    m: *mut aocl_int64_t,
+    n: *mut aocl_int64_t,
+    v: *mut dcomplex,
+    incv: *mut aocl_int64_t,
+    tau: *mut dcomplex,
+    c__: *mut dcomplex,
+    ldc: *mut aocl_int64_t,
+    work: *mut dcomplex,
+) {
+    dyload_lib().aocl_lapack_zlarf1l.unwrap()(side, m, n, v, incv, tau, c__, ldc, work)
+}
+
 pub unsafe fn aocl_lapack_zlarfg(
     n: *mut aocl_int64_t,
     alpha: *mut dcomplex,
@@ -37557,6 +37683,22 @@ pub unsafe fn lapack_dbdsqr_small(
     info: *mut aocl_int64_t,
 ) -> c_int {
     dyload_lib().lapack_dbdsqr_small.unwrap()(uplo, n, ncvt, nru, d__, e, vt, ldvt, u, ldu, info)
+}
+
+pub unsafe fn lapack_sbdsqr_small(
+    uplo: *mut c_char,
+    n: *mut aocl_int64_t,
+    ncvt: *mut aocl_int64_t,
+    nru: *mut aocl_int64_t,
+    d__: *mut real,
+    e: *mut real,
+    vt: *mut real,
+    ldvt: *mut aocl_int64_t,
+    u: *mut real,
+    ldu: *mut aocl_int64_t,
+    info: *mut aocl_int64_t,
+) -> c_int {
+    dyload_lib().lapack_sbdsqr_small.unwrap()(uplo, n, ncvt, nru, d__, e, vt, ldvt, u, ldu, info)
 }
 
 pub unsafe fn lapack_sorml2(
@@ -47365,6 +47507,34 @@ pub unsafe fn clarf_(
     dyload_lib().clarf_.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
 }
 
+pub unsafe fn clarf1f_(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut scomplex,
+    incv: *mut aocl_int_t,
+    tau: *mut scomplex,
+    c: *mut scomplex,
+    ldc: *mut aocl_int_t,
+    work: *mut scomplex,
+) {
+    dyload_lib().clarf1f_.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
+pub unsafe fn clarf1l_(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut scomplex,
+    incv: *mut aocl_int_t,
+    tau: *mut scomplex,
+    c: *mut scomplex,
+    ldc: *mut aocl_int_t,
+    work: *mut scomplex,
+) {
+    dyload_lib().clarf1l_.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
 pub unsafe fn clarfg_(
     n: *mut aocl_int_t,
     alpha: *mut scomplex,
@@ -54694,6 +54864,34 @@ pub unsafe fn dlarf_(
     work: *mut f64,
 ) {
     dyload_lib().dlarf_.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
+pub unsafe fn dlarf1f_(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut f64,
+    incv: *mut aocl_int_t,
+    tau: *mut f64,
+    c: *mut f64,
+    ldc: *mut aocl_int_t,
+    work: *mut f64,
+) {
+    dyload_lib().dlarf1f_.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
+pub unsafe fn dlarf1l_(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut f64,
+    incv: *mut aocl_int_t,
+    tau: *mut f64,
+    c: *mut f64,
+    ldc: *mut aocl_int_t,
+    work: *mut f64,
+) {
+    dyload_lib().dlarf1l_.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
 }
 
 pub unsafe fn dlarfg_(
@@ -63524,6 +63722,20 @@ pub unsafe fn slarf1f_(
     work: *mut f32,
 ) {
     dyload_lib().slarf1f_.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
+pub unsafe fn slarf1l_(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut f32,
+    incv: *mut aocl_int_t,
+    tau: *mut f32,
+    c: *mut f32,
+    ldc: *mut aocl_int_t,
+    work: *mut f32,
+) {
+    dyload_lib().slarf1l_.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
 }
 
 pub unsafe fn slarfg_(
@@ -73596,6 +73808,34 @@ pub unsafe fn zlarf_(
     work: *mut dcomplex,
 ) {
     dyload_lib().zlarf_.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
+pub unsafe fn zlarf1f_(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut dcomplex,
+    incv: *mut aocl_int_t,
+    tau: *mut dcomplex,
+    c: *mut dcomplex,
+    ldc: *mut aocl_int_t,
+    work: *mut dcomplex,
+) {
+    dyload_lib().zlarf1f_.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
+pub unsafe fn zlarf1l_(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut dcomplex,
+    incv: *mut aocl_int_t,
+    tau: *mut dcomplex,
+    c: *mut dcomplex,
+    ldc: *mut aocl_int_t,
+    work: *mut dcomplex,
+) {
+    dyload_lib().zlarf1l_.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
 }
 
 pub unsafe fn zlarfg_(
@@ -106906,6 +107146,28 @@ pub unsafe fn FLA_LU_piv_small_d_var2(
     dyload_lib().FLA_LU_piv_small_d_var2.unwrap()(m, n, a, lda, ipiv, info)
 }
 
+pub unsafe fn FLA_LU_piv_c_var0(
+    m: *mut fla_dim_t,
+    n: *mut fla_dim_t,
+    a: *mut scomplex,
+    lda: *mut fla_dim_t,
+    ipiv: *mut aocl_int_t,
+    info: *mut fla_dim_t,
+) -> fla_dim_t {
+    dyload_lib().FLA_LU_piv_c_var0.unwrap()(m, n, a, lda, ipiv, info)
+}
+
+pub unsafe fn FLA_LU_piv_c_parallel(
+    m: *mut fla_dim_t,
+    n: *mut fla_dim_t,
+    a: *mut scomplex,
+    lda: *mut fla_dim_t,
+    ipiv: *mut aocl_int_t,
+    info: *mut fla_dim_t,
+) -> fla_dim_t {
+    dyload_lib().FLA_LU_piv_c_parallel.unwrap()(m, n, a, lda, ipiv, info)
+}
+
 pub unsafe fn FLA_LU_piv_small_z_var0(
     m: *mut fla_dim_t,
     n: *mut fla_dim_t,
@@ -138084,6 +138346,90 @@ pub unsafe fn CLARF_(
     dyload_lib().CLARF_.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
 }
 
+pub unsafe fn CLARF1F(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut scomplex,
+    incv: *mut aocl_int_t,
+    tau: *mut scomplex,
+    c: *mut scomplex,
+    ldc: *mut aocl_int_t,
+    work: *mut scomplex,
+) {
+    dyload_lib().CLARF1F.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
+pub unsafe fn clarf1f(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut scomplex,
+    incv: *mut aocl_int_t,
+    tau: *mut scomplex,
+    c: *mut scomplex,
+    ldc: *mut aocl_int_t,
+    work: *mut scomplex,
+) {
+    dyload_lib().clarf1f.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
+pub unsafe fn CLARF1F_(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut scomplex,
+    incv: *mut aocl_int_t,
+    tau: *mut scomplex,
+    c: *mut scomplex,
+    ldc: *mut aocl_int_t,
+    work: *mut scomplex,
+) {
+    dyload_lib().CLARF1F_.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
+pub unsafe fn CLARF1L(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut scomplex,
+    incv: *mut aocl_int_t,
+    tau: *mut scomplex,
+    c: *mut scomplex,
+    ldc: *mut aocl_int_t,
+    work: *mut scomplex,
+) {
+    dyload_lib().CLARF1L.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
+pub unsafe fn clarf1l(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut scomplex,
+    incv: *mut aocl_int_t,
+    tau: *mut scomplex,
+    c: *mut scomplex,
+    ldc: *mut aocl_int_t,
+    work: *mut scomplex,
+) {
+    dyload_lib().clarf1l.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
+pub unsafe fn CLARF1L_(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut scomplex,
+    incv: *mut aocl_int_t,
+    tau: *mut scomplex,
+    c: *mut scomplex,
+    ldc: *mut aocl_int_t,
+    work: *mut scomplex,
+) {
+    dyload_lib().CLARF1L_.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
 pub unsafe fn CLARFG(
     n: *mut aocl_int_t,
     alpha: *mut scomplex,
@@ -158039,6 +158385,90 @@ pub unsafe fn DLARF_(
     work: *mut f64,
 ) {
     dyload_lib().DLARF_.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
+pub unsafe fn DLARF1F(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut f64,
+    incv: *mut aocl_int_t,
+    tau: *mut f64,
+    c: *mut f64,
+    ldc: *mut aocl_int_t,
+    work: *mut f64,
+) {
+    dyload_lib().DLARF1F.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
+pub unsafe fn dlarf1f(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut f64,
+    incv: *mut aocl_int_t,
+    tau: *mut f64,
+    c: *mut f64,
+    ldc: *mut aocl_int_t,
+    work: *mut f64,
+) {
+    dyload_lib().dlarf1f.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
+pub unsafe fn DLARF1F_(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut f64,
+    incv: *mut aocl_int_t,
+    tau: *mut f64,
+    c: *mut f64,
+    ldc: *mut aocl_int_t,
+    work: *mut f64,
+) {
+    dyload_lib().DLARF1F_.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
+pub unsafe fn DLARF1L(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut f64,
+    incv: *mut aocl_int_t,
+    tau: *mut f64,
+    c: *mut f64,
+    ldc: *mut aocl_int_t,
+    work: *mut f64,
+) {
+    dyload_lib().DLARF1L.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
+pub unsafe fn dlarf1l(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut f64,
+    incv: *mut aocl_int_t,
+    tau: *mut f64,
+    c: *mut f64,
+    ldc: *mut aocl_int_t,
+    work: *mut f64,
+) {
+    dyload_lib().dlarf1l.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
+pub unsafe fn DLARF1L_(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut f64,
+    incv: *mut aocl_int_t,
+    tau: *mut f64,
+    c: *mut f64,
+    ldc: *mut aocl_int_t,
+    work: *mut f64,
+) {
+    dyload_lib().DLARF1L_.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
 }
 
 pub unsafe fn DLARFG(
@@ -182492,6 +182922,90 @@ pub unsafe fn SLARF_(
     work: *mut f32,
 ) {
     dyload_lib().SLARF_.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
+pub unsafe fn SLARF1F(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut f32,
+    incv: *mut aocl_int_t,
+    tau: *mut f32,
+    c: *mut f32,
+    ldc: *mut aocl_int_t,
+    work: *mut f32,
+) {
+    dyload_lib().SLARF1F.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
+pub unsafe fn slarf1f(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut f32,
+    incv: *mut aocl_int_t,
+    tau: *mut f32,
+    c: *mut f32,
+    ldc: *mut aocl_int_t,
+    work: *mut f32,
+) {
+    dyload_lib().slarf1f.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
+pub unsafe fn SLARF1F_(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut f32,
+    incv: *mut aocl_int_t,
+    tau: *mut f32,
+    c: *mut f32,
+    ldc: *mut aocl_int_t,
+    work: *mut f32,
+) {
+    dyload_lib().SLARF1F_.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
+pub unsafe fn SLARF1L(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut f32,
+    incv: *mut aocl_int_t,
+    tau: *mut f32,
+    c: *mut f32,
+    ldc: *mut aocl_int_t,
+    work: *mut f32,
+) {
+    dyload_lib().SLARF1L.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
+pub unsafe fn slarf1l(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut f32,
+    incv: *mut aocl_int_t,
+    tau: *mut f32,
+    c: *mut f32,
+    ldc: *mut aocl_int_t,
+    work: *mut f32,
+) {
+    dyload_lib().slarf1l.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
+pub unsafe fn SLARF1L_(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut f32,
+    incv: *mut aocl_int_t,
+    tau: *mut f32,
+    c: *mut f32,
+    ldc: *mut aocl_int_t,
+    work: *mut f32,
+) {
+    dyload_lib().SLARF1L_.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
 }
 
 pub unsafe fn SLARFG(
@@ -210183,6 +210697,90 @@ pub unsafe fn ZLARF_(
     work: *mut dcomplex,
 ) {
     dyload_lib().ZLARF_.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
+pub unsafe fn ZLARF1F(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut dcomplex,
+    incv: *mut aocl_int_t,
+    tau: *mut dcomplex,
+    c: *mut dcomplex,
+    ldc: *mut aocl_int_t,
+    work: *mut dcomplex,
+) {
+    dyload_lib().ZLARF1F.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
+pub unsafe fn zlarf1f(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut dcomplex,
+    incv: *mut aocl_int_t,
+    tau: *mut dcomplex,
+    c: *mut dcomplex,
+    ldc: *mut aocl_int_t,
+    work: *mut dcomplex,
+) {
+    dyload_lib().zlarf1f.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
+pub unsafe fn ZLARF1F_(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut dcomplex,
+    incv: *mut aocl_int_t,
+    tau: *mut dcomplex,
+    c: *mut dcomplex,
+    ldc: *mut aocl_int_t,
+    work: *mut dcomplex,
+) {
+    dyload_lib().ZLARF1F_.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
+pub unsafe fn ZLARF1L(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut dcomplex,
+    incv: *mut aocl_int_t,
+    tau: *mut dcomplex,
+    c: *mut dcomplex,
+    ldc: *mut aocl_int_t,
+    work: *mut dcomplex,
+) {
+    dyload_lib().ZLARF1L.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
+pub unsafe fn zlarf1l(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut dcomplex,
+    incv: *mut aocl_int_t,
+    tau: *mut dcomplex,
+    c: *mut dcomplex,
+    ldc: *mut aocl_int_t,
+    work: *mut dcomplex,
+) {
+    dyload_lib().zlarf1l.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
+}
+
+pub unsafe fn ZLARF1L_(
+    side: *mut c_char,
+    m: *mut aocl_int_t,
+    n: *mut aocl_int_t,
+    v: *mut dcomplex,
+    incv: *mut aocl_int_t,
+    tau: *mut dcomplex,
+    c: *mut dcomplex,
+    ldc: *mut aocl_int_t,
+    work: *mut dcomplex,
+) {
+    dyload_lib().ZLARF1L_.unwrap()(side, m, n, v, incv, tau, c, ldc, work)
 }
 
 pub unsafe fn ZLARFG(

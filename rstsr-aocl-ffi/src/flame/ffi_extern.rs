@@ -45,12 +45,23 @@ unsafe extern "C" {
     pub static mut fla_tl_context: fla_tl_context_t;
     pub fn aocl_fla_init();
     pub fn aocl_fla_finalize();
+    pub fn fla_thread_get_num_threads() -> c_int;
+    pub fn fla_thread_set_num_threads(n_threads: c_int);
     pub fn FLA_Thread_get_subrange(
         thread_ID: c_int,
         num_threads: c_int,
         range: fla_dim_t,
         sub_range: *mut fla_dim_t,
         index: *mut fla_dim_t,
+    );
+    pub fn FLA_Thread_get_subrange_chunks(
+        thread_ID: c_int,
+        num_threads: c_int,
+        elem_size_in_bytes: usize,
+        range: fla_dim_t,
+        sub_range: *mut fla_dim_t,
+        index: *mut fla_dim_t,
+        thread_threshold: *mut fla_dim_t,
     );
     pub fn FLA_Thread_optimum(family: API_ID, actual_num_threads: *mut c_int);
     pub fn aocl_lapack_cbbcsd(
@@ -3792,6 +3803,28 @@ unsafe extern "C" {
         ldwork: *mut aocl_int64_t,
     );
     pub fn aocl_lapack_clarf(
+        side: *mut c_char,
+        m: *mut aocl_int64_t,
+        n: *mut aocl_int64_t,
+        v: *mut scomplex,
+        incv: *mut aocl_int64_t,
+        tau: *mut scomplex,
+        c__: *mut scomplex,
+        ldc: *mut aocl_int64_t,
+        work: *mut scomplex,
+    );
+    pub fn aocl_lapack_clarf1f(
+        side: *mut c_char,
+        m: *mut aocl_int64_t,
+        n: *mut aocl_int64_t,
+        v: *mut scomplex,
+        incv: *mut aocl_int64_t,
+        tau: *mut scomplex,
+        c__: *mut scomplex,
+        ldc: *mut aocl_int64_t,
+        work: *mut scomplex,
+    );
+    pub fn aocl_lapack_clarf1l(
         side: *mut c_char,
         m: *mut aocl_int64_t,
         n: *mut aocl_int64_t,
@@ -9071,6 +9104,28 @@ unsafe extern "C" {
         ldwork: *mut aocl_int64_t,
     );
     pub fn aocl_lapack_dlarf(
+        side: *mut c_char,
+        m: *mut aocl_int64_t,
+        n: *mut aocl_int64_t,
+        v: *mut doublereal,
+        incv: *mut aocl_int64_t,
+        tau: *mut doublereal,
+        c__: *mut doublereal,
+        ldc: *mut aocl_int64_t,
+        work: *mut doublereal,
+    );
+    pub fn aocl_lapack_dlarf1f(
+        side: *mut c_char,
+        m: *mut aocl_int64_t,
+        n: *mut aocl_int64_t,
+        v: *mut doublereal,
+        incv: *mut aocl_int64_t,
+        tau: *mut doublereal,
+        c__: *mut doublereal,
+        ldc: *mut aocl_int64_t,
+        work: *mut doublereal,
+    );
+    pub fn aocl_lapack_dlarf1l(
         side: *mut c_char,
         m: *mut aocl_int64_t,
         n: *mut aocl_int64_t,
@@ -15309,6 +15364,17 @@ unsafe extern "C" {
         work: *mut real,
     );
     pub fn aocl_lapack_slarf1f(
+        side: *mut c_char,
+        m: *mut aocl_int64_t,
+        n: *mut aocl_int64_t,
+        v: *mut real,
+        incv: *mut aocl_int64_t,
+        tau: *mut real,
+        c__: *mut real,
+        ldc: *mut aocl_int64_t,
+        work: *mut real,
+    );
+    pub fn aocl_lapack_slarf1l(
         side: *mut c_char,
         m: *mut aocl_int64_t,
         n: *mut aocl_int64_t,
@@ -22582,6 +22648,28 @@ unsafe extern "C" {
         ldc: *mut aocl_int64_t,
         work: *mut dcomplex,
     );
+    pub fn aocl_lapack_zlarf1f(
+        side: *mut c_char,
+        m: *mut aocl_int64_t,
+        n: *mut aocl_int64_t,
+        v: *mut dcomplex,
+        incv: *mut aocl_int64_t,
+        tau: *mut dcomplex,
+        c__: *mut dcomplex,
+        ldc: *mut aocl_int64_t,
+        work: *mut dcomplex,
+    );
+    pub fn aocl_lapack_zlarf1l(
+        side: *mut c_char,
+        m: *mut aocl_int64_t,
+        n: *mut aocl_int64_t,
+        v: *mut dcomplex,
+        incv: *mut aocl_int64_t,
+        tau: *mut dcomplex,
+        c__: *mut dcomplex,
+        ldc: *mut aocl_int64_t,
+        work: *mut dcomplex,
+    );
     pub fn aocl_lapack_zlarfg(
         n: *mut aocl_int64_t,
         alpha: *mut dcomplex,
@@ -28728,6 +28816,19 @@ unsafe extern "C" {
         vt: *mut doublereal,
         ldvt: *mut aocl_int64_t,
         u: *mut doublereal,
+        ldu: *mut aocl_int64_t,
+        info: *mut aocl_int64_t,
+    ) -> c_int;
+    pub fn lapack_sbdsqr_small(
+        uplo: *mut c_char,
+        n: *mut aocl_int64_t,
+        ncvt: *mut aocl_int64_t,
+        nru: *mut aocl_int64_t,
+        d__: *mut real,
+        e: *mut real,
+        vt: *mut real,
+        ldvt: *mut aocl_int64_t,
+        u: *mut real,
         ldu: *mut aocl_int64_t,
         info: *mut aocl_int64_t,
     ) -> c_int;
@@ -36069,6 +36170,28 @@ unsafe extern "C" {
         ldc: *mut aocl_int_t,
         work: *mut scomplex,
     );
+    pub fn clarf1f_(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut scomplex,
+        incv: *mut aocl_int_t,
+        tau: *mut scomplex,
+        c: *mut scomplex,
+        ldc: *mut aocl_int_t,
+        work: *mut scomplex,
+    );
+    pub fn clarf1l_(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut scomplex,
+        incv: *mut aocl_int_t,
+        tau: *mut scomplex,
+        c: *mut scomplex,
+        ldc: *mut aocl_int_t,
+        work: *mut scomplex,
+    );
     pub fn clarfg_(
         n: *mut aocl_int_t,
         alpha: *mut scomplex,
@@ -41572,6 +41695,28 @@ unsafe extern "C" {
         ldwork: *mut aocl_int_t,
     );
     pub fn dlarf_(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut f64,
+        incv: *mut aocl_int_t,
+        tau: *mut f64,
+        c: *mut f64,
+        ldc: *mut aocl_int_t,
+        work: *mut f64,
+    );
+    pub fn dlarf1f_(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut f64,
+        incv: *mut aocl_int_t,
+        tau: *mut f64,
+        c: *mut f64,
+        ldc: *mut aocl_int_t,
+        work: *mut f64,
+    );
+    pub fn dlarf1l_(
         side: *mut c_char,
         m: *mut aocl_int_t,
         n: *mut aocl_int_t,
@@ -48242,6 +48387,17 @@ unsafe extern "C" {
         work: *mut f32,
     );
     pub fn slarf1f_(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut f32,
+        incv: *mut aocl_int_t,
+        tau: *mut f32,
+        c: *mut f32,
+        ldc: *mut aocl_int_t,
+        work: *mut f32,
+    );
+    pub fn slarf1l_(
         side: *mut c_char,
         m: *mut aocl_int_t,
         n: *mut aocl_int_t,
@@ -55859,6 +56015,28 @@ unsafe extern "C" {
         ldwork: *mut aocl_int_t,
     );
     pub fn zlarf_(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut dcomplex,
+        incv: *mut aocl_int_t,
+        tau: *mut dcomplex,
+        c: *mut dcomplex,
+        ldc: *mut aocl_int_t,
+        work: *mut dcomplex,
+    );
+    pub fn zlarf1f_(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut dcomplex,
+        incv: *mut aocl_int_t,
+        tau: *mut dcomplex,
+        c: *mut dcomplex,
+        ldc: *mut aocl_int_t,
+        work: *mut dcomplex,
+    );
+    pub fn zlarf1l_(
         side: *mut c_char,
         m: *mut aocl_int_t,
         n: *mut aocl_int_t,
@@ -77644,6 +77822,22 @@ unsafe extern "C" {
         m: *mut fla_dim_t,
         n: *mut fla_dim_t,
         a: *mut doublereal,
+        lda: *mut fla_dim_t,
+        ipiv: *mut aocl_int_t,
+        info: *mut fla_dim_t,
+    ) -> fla_dim_t;
+    pub fn FLA_LU_piv_c_var0(
+        m: *mut fla_dim_t,
+        n: *mut fla_dim_t,
+        a: *mut scomplex,
+        lda: *mut fla_dim_t,
+        ipiv: *mut aocl_int_t,
+        info: *mut fla_dim_t,
+    ) -> fla_dim_t;
+    pub fn FLA_LU_piv_c_parallel(
+        m: *mut fla_dim_t,
+        n: *mut fla_dim_t,
+        a: *mut scomplex,
         lda: *mut fla_dim_t,
         ipiv: *mut aocl_int_t,
         info: *mut fla_dim_t,
@@ -99920,6 +100114,72 @@ unsafe extern "C" {
         ldc: *mut aocl_int_t,
         work: *mut scomplex,
     );
+    pub fn CLARF1F(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut scomplex,
+        incv: *mut aocl_int_t,
+        tau: *mut scomplex,
+        c: *mut scomplex,
+        ldc: *mut aocl_int_t,
+        work: *mut scomplex,
+    );
+    pub fn clarf1f(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut scomplex,
+        incv: *mut aocl_int_t,
+        tau: *mut scomplex,
+        c: *mut scomplex,
+        ldc: *mut aocl_int_t,
+        work: *mut scomplex,
+    );
+    pub fn CLARF1F_(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut scomplex,
+        incv: *mut aocl_int_t,
+        tau: *mut scomplex,
+        c: *mut scomplex,
+        ldc: *mut aocl_int_t,
+        work: *mut scomplex,
+    );
+    pub fn CLARF1L(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut scomplex,
+        incv: *mut aocl_int_t,
+        tau: *mut scomplex,
+        c: *mut scomplex,
+        ldc: *mut aocl_int_t,
+        work: *mut scomplex,
+    );
+    pub fn clarf1l(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut scomplex,
+        incv: *mut aocl_int_t,
+        tau: *mut scomplex,
+        c: *mut scomplex,
+        ldc: *mut aocl_int_t,
+        work: *mut scomplex,
+    );
+    pub fn CLARF1L_(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut scomplex,
+        incv: *mut aocl_int_t,
+        tau: *mut scomplex,
+        c: *mut scomplex,
+        ldc: *mut aocl_int_t,
+        work: *mut scomplex,
+    );
     pub fn CLARFG(
         n: *mut aocl_int_t,
         alpha: *mut scomplex,
@@ -115532,6 +115792,72 @@ unsafe extern "C" {
         work: *mut f64,
     );
     pub fn DLARF_(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut f64,
+        incv: *mut aocl_int_t,
+        tau: *mut f64,
+        c: *mut f64,
+        ldc: *mut aocl_int_t,
+        work: *mut f64,
+    );
+    pub fn DLARF1F(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut f64,
+        incv: *mut aocl_int_t,
+        tau: *mut f64,
+        c: *mut f64,
+        ldc: *mut aocl_int_t,
+        work: *mut f64,
+    );
+    pub fn dlarf1f(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut f64,
+        incv: *mut aocl_int_t,
+        tau: *mut f64,
+        c: *mut f64,
+        ldc: *mut aocl_int_t,
+        work: *mut f64,
+    );
+    pub fn DLARF1F_(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut f64,
+        incv: *mut aocl_int_t,
+        tau: *mut f64,
+        c: *mut f64,
+        ldc: *mut aocl_int_t,
+        work: *mut f64,
+    );
+    pub fn DLARF1L(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut f64,
+        incv: *mut aocl_int_t,
+        tau: *mut f64,
+        c: *mut f64,
+        ldc: *mut aocl_int_t,
+        work: *mut f64,
+    );
+    pub fn dlarf1l(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut f64,
+        incv: *mut aocl_int_t,
+        tau: *mut f64,
+        c: *mut f64,
+        ldc: *mut aocl_int_t,
+        work: *mut f64,
+    );
+    pub fn DLARF1L_(
         side: *mut c_char,
         m: *mut aocl_int_t,
         n: *mut aocl_int_t,
@@ -134615,6 +134941,72 @@ unsafe extern "C" {
         work: *mut f32,
     );
     pub fn SLARF_(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut f32,
+        incv: *mut aocl_int_t,
+        tau: *mut f32,
+        c: *mut f32,
+        ldc: *mut aocl_int_t,
+        work: *mut f32,
+    );
+    pub fn SLARF1F(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut f32,
+        incv: *mut aocl_int_t,
+        tau: *mut f32,
+        c: *mut f32,
+        ldc: *mut aocl_int_t,
+        work: *mut f32,
+    );
+    pub fn slarf1f(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut f32,
+        incv: *mut aocl_int_t,
+        tau: *mut f32,
+        c: *mut f32,
+        ldc: *mut aocl_int_t,
+        work: *mut f32,
+    );
+    pub fn SLARF1F_(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut f32,
+        incv: *mut aocl_int_t,
+        tau: *mut f32,
+        c: *mut f32,
+        ldc: *mut aocl_int_t,
+        work: *mut f32,
+    );
+    pub fn SLARF1L(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut f32,
+        incv: *mut aocl_int_t,
+        tau: *mut f32,
+        c: *mut f32,
+        ldc: *mut aocl_int_t,
+        work: *mut f32,
+    );
+    pub fn slarf1l(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut f32,
+        incv: *mut aocl_int_t,
+        tau: *mut f32,
+        c: *mut f32,
+        ldc: *mut aocl_int_t,
+        work: *mut f32,
+    );
+    pub fn SLARF1L_(
         side: *mut c_char,
         m: *mut aocl_int_t,
         n: *mut aocl_int_t,
@@ -156304,6 +156696,72 @@ unsafe extern "C" {
         work: *mut dcomplex,
     );
     pub fn ZLARF_(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut dcomplex,
+        incv: *mut aocl_int_t,
+        tau: *mut dcomplex,
+        c: *mut dcomplex,
+        ldc: *mut aocl_int_t,
+        work: *mut dcomplex,
+    );
+    pub fn ZLARF1F(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut dcomplex,
+        incv: *mut aocl_int_t,
+        tau: *mut dcomplex,
+        c: *mut dcomplex,
+        ldc: *mut aocl_int_t,
+        work: *mut dcomplex,
+    );
+    pub fn zlarf1f(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut dcomplex,
+        incv: *mut aocl_int_t,
+        tau: *mut dcomplex,
+        c: *mut dcomplex,
+        ldc: *mut aocl_int_t,
+        work: *mut dcomplex,
+    );
+    pub fn ZLARF1F_(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut dcomplex,
+        incv: *mut aocl_int_t,
+        tau: *mut dcomplex,
+        c: *mut dcomplex,
+        ldc: *mut aocl_int_t,
+        work: *mut dcomplex,
+    );
+    pub fn ZLARF1L(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut dcomplex,
+        incv: *mut aocl_int_t,
+        tau: *mut dcomplex,
+        c: *mut dcomplex,
+        ldc: *mut aocl_int_t,
+        work: *mut dcomplex,
+    );
+    pub fn zlarf1l(
+        side: *mut c_char,
+        m: *mut aocl_int_t,
+        n: *mut aocl_int_t,
+        v: *mut dcomplex,
+        incv: *mut aocl_int_t,
+        tau: *mut dcomplex,
+        c: *mut dcomplex,
+        ldc: *mut aocl_int_t,
+        work: *mut dcomplex,
+    );
+    pub fn ZLARF1L_(
         side: *mut c_char,
         m: *mut aocl_int_t,
         n: *mut aocl_int_t,

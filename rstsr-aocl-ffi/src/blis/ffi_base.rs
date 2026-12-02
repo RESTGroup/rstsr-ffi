@@ -624,7 +624,7 @@ pub const BLIS_NUM_MACH_PARAMS: u32 = 11;
 pub const BLIS_NUM_LEVEL1V_KERS: u32 = 15;
 pub const BLIS_NUM_LEVEL1F_KERS: u32 = 5;
 pub const BLIS_NUM_LEVEL2_KERS: u32 = 2;
-pub const BLIS_NUM_PACKM_KERS: u32 = 33;
+pub const BLIS_NUM_PACKM_KERS: u32 = 49;
 pub const BLIS_NUM_UNPACKM_KERS: u32 = 32;
 pub const BLIS_NUM_LEVEL3_UKRS: u32 = 6;
 pub const BLIS_NUM_UKR_IMPL_TYPES: u32 = 4;
@@ -665,13 +665,6 @@ pub const BLIS_DOUBLE_TO_UINT64_MINUS_ONE: i64 = -4616189618054758400;
 pub const TRUE_: u32 = 1;
 pub const FALSE_: u32 = 0;
 pub const AOCL_PROGRESS_FREQUENCY: f64 = 1000000000.0;
-pub const AOCL_MAX_POST_OPS: u32 = 8;
-pub const AOCL_MAX_PRE_OPS: u32 = 1;
-pub const AOCL_OPERATION_TYPE_LEN: u32 = 9;
-pub const AOCL_UTIL_OPERATION_TYPE_LEN: u32 = 3;
-pub const AOCL_ELTWISE_OPS_OPERATION_TYPE_LEN: u32 = 2;
-pub const LPGEMM_BF16_MR: u32 = 6;
-pub const LPGEMM_BF16_NR: u32 = 64;
 pub const BLIS_MAX_BLAS_FUNC_STR_LENGTH: u32 = 8;
 pub const AOCL_DTL_LEVEL_ALL: u32 = 15;
 pub const AOCL_DTL_LEVEL_TRACE_10: u32 = 15;
@@ -1179,6 +1172,7 @@ pub enum l1mkr_t {
     BLIS_PACKM_30XK_KER = 30,
     BLIS_PACKM_31XK_KER = 31,
     BLIS_PACKM_32XK_KER = 32,
+    BLIS_PACKM_48XK_KER = 48,
 }
 #[repr(u32)]
 #[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
@@ -1285,6 +1279,13 @@ pub enum arch_t {
     BLIS_ARCH_POWER7 = 28,
     BLIS_ARCH_BGQ = 29,
     BLIS_NUM_ARCHS = 30,
+}
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum isa_tier_t {
+    BLIS_ISA_TIER_GENERIC = 0,
+    BLIS_ISA_TIER_AVX2 = 1,
+    BLIS_ISA_TIER_AVX512 = 2,
 }
 #[repr(u32)]
 #[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
@@ -1603,7 +1604,7 @@ pub struct cntx_s {
     pub l3_sup_tri_kers_prefs: [mbool_t; 9usize],
     pub l1f_kers: [func_t; 5usize],
     pub l1v_kers: [func_t; 15usize],
-    pub packm_kers: [func_t; 33usize],
+    pub packm_kers: [func_t; 49usize],
     pub unpackm_kers: [func_t; 32usize],
     pub method: ind_t,
 }
@@ -15625,6 +15626,24 @@ pub type trsv_unb_vft = Option<
         cntx: *mut cntx_t,
     ),
 >;
+pub type sgemv_ker_ft_conja = Option<
+    extern "C" fn(
+        conja: conj_t,
+        conjx: conj_t,
+        m: dim_t,
+        n: dim_t,
+        alpha: *mut f32,
+        a: *mut f32,
+        rs_a: inc_t,
+        cs_a: inc_t,
+        x: *mut f32,
+        incx: inc_t,
+        beta: *mut f32,
+        y: *mut f32,
+        incy: inc_t,
+        cntx: *mut cntx_t,
+    ),
+>;
 pub type dgemv_ker_ft_conja = Option<
     extern "C" fn(
         conja: conj_t,
@@ -15643,6 +15662,60 @@ pub type dgemv_ker_ft_conja = Option<
         cntx: *mut cntx_t,
     ),
 >;
+pub type cgemv_ker_ft_conja = Option<
+    extern "C" fn(
+        conja: conj_t,
+        conjx: conj_t,
+        m: dim_t,
+        n: dim_t,
+        alpha: *mut scomplex,
+        a: *mut scomplex,
+        rs_a: inc_t,
+        cs_a: inc_t,
+        x: *mut scomplex,
+        incx: inc_t,
+        beta: *mut scomplex,
+        y: *mut scomplex,
+        incy: inc_t,
+        cntx: *mut cntx_t,
+    ),
+>;
+pub type zgemv_ker_ft_conja = Option<
+    extern "C" fn(
+        conja: conj_t,
+        conjx: conj_t,
+        m: dim_t,
+        n: dim_t,
+        alpha: *mut dcomplex,
+        a: *mut dcomplex,
+        rs_a: inc_t,
+        cs_a: inc_t,
+        x: *mut dcomplex,
+        incx: inc_t,
+        beta: *mut dcomplex,
+        y: *mut dcomplex,
+        incy: inc_t,
+        cntx: *mut cntx_t,
+    ),
+>;
+pub type sgemv_ker_ft_transa = Option<
+    extern "C" fn(
+        transa: trans_t,
+        conjx: conj_t,
+        m: dim_t,
+        n: dim_t,
+        alpha: *mut f32,
+        a: *mut f32,
+        rs_a: inc_t,
+        cs_a: inc_t,
+        x: *mut f32,
+        incx: inc_t,
+        beta: *mut f32,
+        y: *mut f32,
+        incy: inc_t,
+        cntx: *mut cntx_t,
+    ),
+>;
 pub type dgemv_ker_ft_transa = Option<
     extern "C" fn(
         transa: trans_t,
@@ -15657,6 +15730,42 @@ pub type dgemv_ker_ft_transa = Option<
         incx: inc_t,
         beta: *mut f64,
         y: *mut f64,
+        incy: inc_t,
+        cntx: *mut cntx_t,
+    ),
+>;
+pub type cgemv_ker_ft_transa = Option<
+    extern "C" fn(
+        transa: trans_t,
+        conjx: conj_t,
+        m: dim_t,
+        n: dim_t,
+        alpha: *mut scomplex,
+        a: *mut scomplex,
+        rs_a: inc_t,
+        cs_a: inc_t,
+        x: *mut scomplex,
+        incx: inc_t,
+        beta: *mut scomplex,
+        y: *mut scomplex,
+        incy: inc_t,
+        cntx: *mut cntx_t,
+    ),
+>;
+pub type zgemv_ker_ft_transa = Option<
+    extern "C" fn(
+        transa: trans_t,
+        conjx: conj_t,
+        m: dim_t,
+        n: dim_t,
+        alpha: *mut dcomplex,
+        a: *mut dcomplex,
+        rs_a: inc_t,
+        cs_a: inc_t,
+        x: *mut dcomplex,
+        incx: inc_t,
+        beta: *mut dcomplex,
+        y: *mut dcomplex,
         incy: inc_t,
         cntx: *mut cntx_t,
     ),
@@ -22192,637 +22301,6 @@ pub type AOCL_progress_callback = Option<
         total_threads: dim_t,
     ) -> dim_t,
 >;
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
-pub enum AOCL_ELT_ALGO_TYPE {
-    RELU = 0,
-    PRELU = 1,
-    GELU_TANH = 2,
-    GELU_ERF = 3,
-    CLIP = 4,
-    SWISH = 5,
-    TANH = 6,
-    SIGMOID = 7,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
-pub enum AOCL_POST_OP_TYPE {
-    SUM = 1,
-    ELTWISE = 2,
-    BIAS = 3,
-    SCALE = 4,
-    MATRIX_ADD = 5,
-    MATRIX_MUL = 6,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
-pub enum AOCL_PARAMS_STORAGE_TYPES {
-    AOCL_GEMM_F32 = 0,
-    AOCL_GEMM_BF16 = 1,
-    AOCL_GEMM_INT8 = 2,
-    AOCL_GEMM_UINT8 = 3,
-    AOCL_GEMM_INT4 = 4,
-    AOCL_GEMM_INT32 = 5,
-    NULLTYPE = 6,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct aocl_eltwise_algo {
-    pub alpha: *mut c_void,
-    pub beta: *mut c_void,
-    pub algo_type: AOCL_ELT_ALGO_TYPE,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct aocl_post_op_sum {
-    pub is_power_of_2: bool,
-    pub scale_factor: *mut c_void,
-    pub buff: *mut c_void,
-    pub zero_point: *mut c_void,
-    pub scale_factor_len: dim_t,
-    pub zero_point_len: dim_t,
-    pub zp_stor_type: AOCL_PARAMS_STORAGE_TYPES,
-    pub sf_stor_type: AOCL_PARAMS_STORAGE_TYPES,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct aocl_post_op_eltwise {
-    pub is_power_of_2: bool,
-    pub scale_factor: *mut c_void,
-    pub scale_factor_len: dim_t,
-    pub algo: aocl_eltwise_algo,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct aocl_post_op_bias {
-    pub bias: *mut c_void,
-    pub stor_type: AOCL_PARAMS_STORAGE_TYPES,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct aocl_post_op_matrix_add {
-    pub matrix: *mut c_void,
-    pub scale_factor: *mut c_void,
-    pub scale_factor_len: dim_t,
-    pub ldm: dim_t,
-    pub stor_type: AOCL_PARAMS_STORAGE_TYPES,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct aocl_post_op_matrix_mul {
-    pub matrix: *mut c_void,
-    pub scale_factor: *mut c_void,
-    pub scale_factor_len: dim_t,
-    pub ldm: dim_t,
-    pub stor_type: AOCL_PARAMS_STORAGE_TYPES,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct aocl_pre_op_zp {
-    pub zero_point: *mut c_void,
-    pub zero_point_len: dim_t,
-    pub zero_point_type: AOCL_PARAMS_STORAGE_TYPES,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct aocl_pre_op_sf {
-    pub scale_factor: *mut c_void,
-    pub scale_factor_len: dim_t,
-    pub scale_factor_type: AOCL_PARAMS_STORAGE_TYPES,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct aocl_pre_op {
-    pub b_zp: *mut aocl_pre_op_zp,
-    pub b_scl: *mut aocl_pre_op_sf,
-    pub seq_length: dim_t,
-    pub group_size: dim_t,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct aocl_group_post_op {
-    pub group_size: dim_t,
-    pub seq_length: dim_t,
-    pub a_scl: *mut aocl_pre_op_sf,
-    pub b_scl: *mut aocl_pre_op_sf,
-    pub a_zp: *mut aocl_pre_op_zp,
-    pub b_zp: *mut aocl_pre_op_zp,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct AOCL_SYMM_STAT_QUANT {
-    pub group_size: dim_t,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct aocl_post_op {
-    pub sum: *mut aocl_post_op_sum,
-    pub eltwise: *mut aocl_post_op_eltwise,
-    pub bias: *mut aocl_post_op_bias,
-    pub matrix_add: *mut aocl_post_op_matrix_add,
-    pub matrix_mul: *mut aocl_post_op_matrix_mul,
-    pub seq_length: dim_t,
-    pub seq_vector: *mut AOCL_POST_OP_TYPE,
-    pub pre_ops: *mut aocl_pre_op,
-    pub post_op_grp: *mut aocl_group_post_op,
-    pub num_eltwise: dim_t,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
-pub enum AOCL_ARRAY_TYPE {
-    LPGEMM_INT8 = 0,
-    LPGEMM_INT16 = 1,
-    LPGEMM_INT32 = 2,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
-pub enum AOCL_STORAGE_TYPE {
-    S8 = 0,
-    U8 = 1,
-    S16 = 2,
-    U16 = 3,
-    BF16 = 4,
-    S32 = 5,
-    U32 = 6,
-    F32 = 7,
-    S64 = 8,
-    U64 = 9,
-    F64 = 10,
-    NONE = 11,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
-pub enum AOCL_OPERATION_TYPE {
-    U8S8S16OS16 = 0,
-    U8S8S32OS32 = 1,
-    F32F32F32OF32 = 2,
-    BF16BF16F32OF32 = 3,
-    S8S8S32OS32 = 4,
-    S8S8S16OS16 = 5,
-    U8S4S32OS32 = 6,
-    BF16S4F32OF32 = 7,
-    F32OBF16 = 8,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
-pub enum AOCL_UTIL_OPERATION_TYPE {
-    F32_GELU_TANH = 0,
-    F32_GELU_ERF = 1,
-    F32_SOFTMAX = 2,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
-pub enum AOCL_ELTWISE_OPS_OPERATION_TYPE {
-    BF16OF32 = 0,
-    F32OF32 = 1,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
-pub enum AOCL_MEMORY_TAG {
-    UNPACKED = 0,
-    PACK = 1,
-    PACK_KC = 2,
-    PACK_NR = 3,
-    REORDERED = 4,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
-pub enum AOCL_STOR_TAG {
-    ROW_MAJOR = 0,
-    COLUMN_MAJOR = 1,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
-pub enum AOCL_MATRIX_TYPE {
-    A_MATRIX = 0,
-    B_MATRIX = 1,
-    AWQ_B_MATRIX = 2,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
-pub enum AOCL_TID_DISTR_TYPE {
-    DEFAULT = 0,
-    STRIDE2 = 1,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct lpgemm_mem_t {
-    pub aligned_buffer: *mut c_void,
-    pub origin_buffer: *mut c_void,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct lpgemm_obj_t {
-    pub length: dim_t,
-    pub width: dim_t,
-    pub elem_size: dim_t,
-    pub rs: dim_t,
-    pub cs: dim_t,
-    pub mtag: AOCL_MEMORY_TAG,
-    pub mat_type: AOCL_MATRIX_TYPE,
-    pub storage: lpgemm_mem_t,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct lpgemm_block_size_t {
-    pub MC: dim_t,
-    pub NC: dim_t,
-    pub KC: dim_t,
-    pub NR: dim_t,
-    pub MR: dim_t,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct lpgemm_pack_strides_t {
-    pub packa_rs: dim_t,
-    pub packa_cs: dim_t,
-    pub packb_rs: dim_t,
-    pub packb_cs: dim_t,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct lpgemm_sup_thres_t {
-    pub MT: dim_t,
-    pub NT: dim_t,
-    pub KT: dim_t,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct lpgemm_cntx_t {
-    pub blksz: lpgemm_block_size_t,
-    pub kern_fun_ptr: void_fp,
-    pub packa_fun_ptr: void_fp,
-    pub packb_mxp_fun_ptr: void_fp,
-    pub packb_fun_ptr: void_fp,
-    pub unpackb_fun_ptr: void_fp,
-    pub packsclb_fun_ptr: void_fp,
-    pub pack_s: lpgemm_pack_strides_t,
-    pub sup_thres: lpgemm_sup_thres_t,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct lpgemm_eltwise_ops_cntx_t {
-    pub blksz: lpgemm_block_size_t,
-    pub eltwise_ops_kern_fun_ptr: void_fp,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct lpgemm_util_cntx_t {
-    pub kern_fun_ptr: void_fp,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct lpgemm_thrinfo_t {
-    pub n_threads: dim_t,
-    pub tid: dim_t,
-    pub ic_ways: dim_t,
-    pub jc_ways: dim_t,
-    pub comm: *mut thrcomm_t,
-}
-pub type bfloat16 = i16;
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
-pub enum LPGEMM_POST_OP_CODE {
-    POST_OPS_DISABLE = 0,
-    POST_OPS_BIAS = 1,
-    POST_OPS_RELU = 2,
-    POST_OPS_RELU_SCALE = 3,
-    POST_OPS_GELU_TANH = 4,
-    POST_OPS_GELU_ERF = 5,
-    POST_OPS_CLIP = 6,
-    POST_OPS_DOWNSCALE = 7,
-    POST_OPS_MATRIX_ADD = 8,
-    POST_OPS_SWISH = 9,
-    POST_OPS_MATRIX_MUL = 10,
-    POST_OPS_TANH = 11,
-    POST_OPS_SIGMOID = 12,
-    POST_OPS_SUM = 13,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct lpgemm_post_op_t {
-    pub op_code: u64,
-    pub op_args1: *mut c_void,
-    pub op_args2: *mut c_void,
-    pub op_args3: *mut c_void,
-    pub scale_factor: *mut c_void,
-    pub scale_factor_len: dim_t,
-    pub is_power_of_2: bool,
-    pub stor_type: u64,
-    pub zp_stor_type: u64,
-    pub sf_stor_type: u64,
-    pub next: *mut lpgemm_post_op_t,
-}
-pub type lpgemm_post_op = lpgemm_post_op_t;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct lpgemm_pre_op_t {
-    pub op_code: u64,
-    pub group_size: u64,
-    pub scale_factor: *mut c_void,
-    pub scale_factor_len: u64,
-    pub scale_factor_type: u64,
-    pub zp: *mut c_void,
-    pub zp_len: u64,
-    pub next: *mut lpgemm_pre_op_t,
-}
-pub type lpgemm_pre_op = lpgemm_pre_op_t;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct lpgemm_grp_post_op_attr_t {
-    pub a_scale_factor: *mut c_void,
-    pub a_scale_factor_len: u64,
-    pub a_zp: *mut c_void,
-    pub a_zp_len: u64,
-    pub b_scale_factor: *mut c_void,
-    pub b_scale_factor_len: u64,
-    pub b_zp: *mut c_void,
-    pub b_zp_len: u64,
-    pub group_size: u64,
-    pub grp_post_op_i: u64,
-    pub grp_post_op_j: u64,
-    pub grp_post_op_k: u64,
-    pub grp_post_op_lda: u64,
-    pub grp_post_op_ldb: u64,
-    pub grp_post_op_sum_ld: u64,
-    pub sf_stor_type: AOCL_STORAGE_TYPE,
-    pub zp_stor_type: AOCL_STORAGE_TYPE,
-}
-pub type lpgemm_grp_post_op_attr = lpgemm_grp_post_op_attr_t;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct lpgemm_group_post_op_t {
-    pub group_size: u64,
-    pub a_scale_factor: *mut c_void,
-    pub a_scale_factor_len: u64,
-    pub a_zp: *mut c_void,
-    pub a_zp_len: u64,
-    pub b_scale_factor: *mut c_void,
-    pub b_scale_factor_len: u64,
-    pub b_zp: *mut c_void,
-    pub b_zp_len: u64,
-    pub sf_stor_type: AOCL_STORAGE_TYPE,
-    pub zp_stor_type: AOCL_STORAGE_TYPE,
-    pub next: *mut lpgemm_group_post_op_t,
-}
-pub type lpgemm_group_post_op = lpgemm_group_post_op_t;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct lpgemm_post_op_attr_t {
-    pub post_op_c_i: u64,
-    pub post_op_c_j: u64,
-    pub rs_c_downscale: u64,
-    pub cs_c_downscale: u64,
-    pub buf_downscale: *mut c_void,
-    pub is_first_k: u64,
-    pub is_last_k: u64,
-    pub c_stor_type: u64,
-    pub b_sum_offset: u64,
-    pub b_col_sum_vec: *mut i32,
-    pub b_col_sum_vec_s16: *mut i16,
-}
-pub type lpgemm_post_op_attr = lpgemm_post_op_attr_t;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct lpgemm_pre_op_attr_t {
-    pub scale_factor: *mut c_void,
-    pub scale_factor_len: u64,
-    pub scale_factor_type: u64,
-    pub zero_point: *mut c_void,
-    pub zero_point_len: u64,
-    pub pre_op_b_i: u64,
-    pub pre_op_b_j: u64,
-    pub group_size: u64,
-    pub pre_op_ld: u64,
-}
-pub type lpgemm_pre_op_attr = lpgemm_pre_op_attr_t;
-pub type lpgemm_m_fringe_f32_ker_ft = Option<
-    extern "C" fn(
-        k0: dim_t,
-        a: *const f32,
-        rs_a: dim_t,
-        cs_a: dim_t,
-        b: *const f32,
-        rs_b: dim_t,
-        cs_b: dim_t,
-        c: *mut f32,
-        rs_c: dim_t,
-        alpha: f32,
-        beta: f32,
-        post_ops_list: *mut lpgemm_post_op,
-        post_ops_attr: lpgemm_post_op_attr,
-    ),
->;
-pub type lpgemm_n_fringe_f32_ker_ft = Option<
-    extern "C" fn(
-        m0: dim_t,
-        k0: dim_t,
-        a: *const f32,
-        rs_a: dim_t,
-        cs_a: dim_t,
-        ps_a: dim_t,
-        b: *const f32,
-        rs_b: dim_t,
-        cs_b: dim_t,
-        c: *mut f32,
-        rs_c: dim_t,
-        alpha: f32,
-        beta: f32,
-        post_ops_list: *mut lpgemm_post_op,
-        post_ops_attr: lpgemm_post_op_attr,
-    ),
->;
-pub type lpgemm_mn_fringe_f32_mask_ker_ft = Option<
-    extern "C" fn(
-        k0: dim_t,
-        a: *const f32,
-        rs_a: dim_t,
-        cs_a: dim_t,
-        b: *const f32,
-        rs_b: dim_t,
-        cs_b: dim_t,
-        c: *mut f32,
-        rs_c: dim_t,
-        alpha: f32,
-        beta: f32,
-        n0_rem: dim_t,
-        post_ops_list: *mut lpgemm_post_op,
-        post_ops_attr: lpgemm_post_op_attr,
-    ),
->;
-pub type lpgemm_util_l1_op_f32_kernel_t = Option<extern "C" fn(n: dim_t, x: *mut f32, incx: inc_t)>;
-pub type pack_f32bf16 = Option<
-    extern "C" fn(
-        arg1: *mut bfloat16,
-        arg2: *const f32,
-        arg3: dim_t,
-        arg4: dim_t,
-        arg5: dim_t,
-        arg6: dim_t,
-        arg7: *mut dim_t,
-        arg8: *mut dim_t,
-    ),
->;
-pub type pack_s4bf16 = Option<
-    extern "C" fn(
-        arg1: *mut bfloat16,
-        arg2: *const i8,
-        arg3: dim_t,
-        arg4: dim_t,
-        arg5: *mut dim_t,
-        arg6: *mut dim_t,
-        arg7: lpgemm_pre_op_attr,
-    ),
->;
-pub type pack_bf16 = Option<
-    extern "C" fn(
-        arg1: *mut bfloat16,
-        arg2: *const bfloat16,
-        arg3: dim_t,
-        arg4: dim_t,
-        arg5: dim_t,
-        arg6: dim_t,
-        arg7: *mut dim_t,
-        arg8: *mut dim_t,
-    ),
->;
-pub type unpack_bf16 = Option<
-    extern "C" fn(
-        arg1: *const bfloat16,
-        arg2: *mut bfloat16,
-        arg3: dim_t,
-        arg4: dim_t,
-        arg5: dim_t,
-        arg6: dim_t,
-    ),
->;
-pub type unpack_bf16f32 = Option<
-    extern "C" fn(
-        arg1: *const bfloat16,
-        arg2: *mut f32,
-        arg3: dim_t,
-        arg4: dim_t,
-        arg5: dim_t,
-        arg6: dim_t,
-    ),
->;
-pub type pack_s4 = Option<
-    extern "C" fn(
-        arg1: *mut i8,
-        arg2: *const i8,
-        arg3: dim_t,
-        arg4: dim_t,
-        arg5: dim_t,
-        arg6: dim_t,
-        arg7: *mut dim_t,
-        arg8: *mut dim_t,
-        arg9: *mut lpgemm_pre_op,
-        arg10: AOCL_MATRIX_TYPE,
-    ),
->;
-pub type packa_s32 = Option<
-    extern "C" fn(
-        arg1: *mut u8,
-        arg2: *const u8,
-        arg3: dim_t,
-        arg4: dim_t,
-        arg5: dim_t,
-        arg6: dim_t,
-        arg7: *mut dim_t,
-        arg8: *mut dim_t,
-    ),
->;
-pub type packb_s32 = Option<
-    extern "C" fn(
-        arg1: *mut i8,
-        arg2: *const i8,
-        arg3: dim_t,
-        arg4: dim_t,
-        arg5: dim_t,
-        arg6: dim_t,
-        arg7: *mut dim_t,
-        arg8: *mut dim_t,
-    ),
->;
-pub type packa_s32_s8 = Option<
-    extern "C" fn(
-        arg1: *mut i8,
-        arg2: *const i8,
-        arg3: dim_t,
-        arg4: dim_t,
-        arg5: dim_t,
-        arg6: *mut dim_t,
-        arg7: *mut dim_t,
-    ),
->;
-pub type packb_s32_s8 = Option<
-    extern "C" fn(
-        arg1: *mut i8,
-        arg2: *mut i32,
-        arg3: *const i8,
-        arg4: dim_t,
-        arg5: dim_t,
-        arg6: dim_t,
-        arg7: dim_t,
-        arg8: *mut dim_t,
-        arg9: *mut dim_t,
-    ),
->;
-pub type lpgemm_pack_f32 = Option<
-    extern "C" fn(
-        arg1: *mut f32,
-        arg2: *const f32,
-        arg3: dim_t,
-        arg4: dim_t,
-        arg5: dim_t,
-        arg6: dim_t,
-        arg7: *mut dim_t,
-        arg8: *mut dim_t,
-    ),
->;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct lpgemm_jit_inputs_t {
-    pub m_loop: bool,
-    pub alpha_scale: bool,
-    pub beta_scale: c_int,
-    pub MR: dim_t,
-    pub NR: dim_t,
-    pub generate_mask: bool,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct lpgemm_jit_params_t {
-    pub m: u64,
-    pub n: u64,
-    pub k: u64,
-    pub rs_a: u64,
-    pub cs_a: u64,
-    pub rs_b: u64,
-    pub cs_b: u64,
-    pub rs_c: u64,
-    pub cs_c: u64,
-    pub a: *mut bfloat16,
-    pub b: *mut bfloat16,
-    pub c: *mut f32,
-    pub ps_a2: u64,
-    pub m_iter: u64,
-    pub k_iter_before_prefetch: u64,
-    pub k_iter_after_prefetch: u64,
-    pub k_left: u64,
-    pub alpha: *mut f32,
-    pub beta: *mut f32,
-    pub mask16: u32,
-    pub mask32: u16,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
-pub enum beta_val {
-    BLIS_BETA_ZERO = 0,
-    BLIS_BETA_ONE = 1,
-    BLIS_BETA_MINUS_ONE = 2,
-    BLIS_BETA_GEN = 3,
-}
 
 #[repr(u32)]
 #[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]

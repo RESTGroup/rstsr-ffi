@@ -2,7 +2,7 @@
 
 This crate contains AOCL (AMD Optimizing CPU Libraries) FFI bindings.
 
-Current FFI version is [AOCL 5.3](https://www.amd.com/en/developer/aocl.html), where codes are available in github organization [amd](https://github.com/amd). If you are using an older version of AOCL, this crate should still work if you do not explicitly call the function that only occurs in higher version of BLIS.
+Current FFI version is [AOCL 6.0.1](https://www.amd.com/en/developer/aocl.html), where codes are available in github organization [amd](https://github.com/amd). If you are using an older version of AOCL, this crate should still work if you do not explicitly call the function that only occurs in higher version of BLIS.
 
 > **Feature Not Complete**: AOCL is a large collection of math functions. This crate currently only have following bindgens:
 > - blis (for blas, cblas utilities)
@@ -24,6 +24,7 @@ If you want to use dynamic loading, please enable cargo feature `dynamic_loading
 The dynamic loading will try to find proper library when your program initializes.
 - This crate will automatically detect proper libraries, if these libraries are in environmental path `LD_LIBRARY_PATH` (Linux) `DYLD_LIBRARY_PATH` (Mac OS), `PATH` (Windows).
 - If you want to override the library to be loaded, please set these shell environmental variable `RSTSR_DYLOAD_AOCL_BLIS`, `RSTSR_DYLOAD_AOCL_FLAME` to the dynamic library path.
+- Since AOCL 6.0, `libflame.so` links AOCL's `libaoclutils.so`; dynamic loading of `flame` therefore also needs that library on the loader path (`LD_LIBRARY_PATH`), even when `RSTSR_DYLOAD_AOCL_FLAME` is set to an absolute path.
 
 **NOTE**: When you call BLAS and LAPACK functions with dynamic loading, please **DO NOT USE** other crates (such as `rstsr_lapack_ffi`). Please make sure you are only using `rstsr_aocl_ffi::blis`, `rstsr_aocl_ffi::flame`. Sticking to using `rstsr_aocl_ffi` will make sure you are calling BLAS and LAPACK functions from AOCL, instead of other BLAS vendors.
 
@@ -61,6 +62,12 @@ Optional features:
     - special case of `cblas::ffi_base`: the enums `CBLAS_TRANSPOSE`, `CBLAS_UPLO`, etc comes from crate `rstsr_lapack_ffi` for convenience. This crate depends on `rstsr_lapack_ffi` for those definitions of enums.
 
 ## Changelog
+
+- v0.4.0
+
+    - **API Breaking**: Updated vendored headers and bindings to AOCL 6.0.1 (component libraries 6.0.0). `blis` no longer declares the AOCL-DLP low-precision GEMM API: upstream moved it from `blis.h` into the separate `aocl_dlp.h`, which this crate does not bind. That drops about 460 `lpgemm_*`/`aocl_gemm_*`/`aocl_batch_gemm_*`/`aocl_reorder_*` functions plus 72 related items in `blis`'s `ffi_base` (`lpgemm_*`, `aocl_post_op*`, `bfloat16`, `pack*`/`unpack*` types and the DLP tuning constants). About 40 internal Zen 4 `dgemv` kernel variants (`bli_dgemv_*_zen4_int_*`) were dropped as part of the same kernel restructure, and `flame` renamed the `FLA_DGEQRF_MT_*` tuning constants to `FLA_GEQRF_MT_*` (plus `FLA_DGESVD_SMALL_SIZE_THRESH{0,1,2}` removed).
+    - **Enhancements**: `blis` gains the `cblas_[sdcz]imatcopy`/`omatcopy` family and the BLIS 6.0 Zen 5/Zen 6 and `gemvst` kernel declarations; `flame` gains 44 namespaced entries and loses none.
+    - **Docs**: Noted that dynamic loading of `flame` also needs AOCL's `libaoclutils.so` on the loader path since 6.0, and added that hint to the `lapack`/`lapacke` dynamic-loading panic message.
 
 - v0.3.0
 

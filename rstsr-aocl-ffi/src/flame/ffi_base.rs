@@ -505,7 +505,7 @@ pub const FLA_ENABLE_INTERNAL_ERROR_CHECKING: u32 = 1;
 pub const FLA_INTERNAL_ERROR_CHECKING_LEVEL: u32 = 2;
 pub const FLA_MULTITHREADING_MODEL: u32 = 1;
 pub const FLA_ENABLE_AMD_OPT: u32 = 1;
-pub const FLA_LIBFLAME_VERSION: &[u8; 21] = b"5.3.0\tBuild 20260507\0";
+pub const FLA_LIBFLAME_VERSION: &[u8; 21] = b"6.0.0\tBuild 20261026\0";
 pub const FLA_OPENMP_MULTITHREADING: u32 = 1;
 pub const FLA_ENABLE_BLAS_EXT_GEMMT: u32 = 1;
 pub const FLA_PORTABLE_TIMER_IS_CLOCK_GETTIME: u32 = 1;
@@ -641,11 +641,22 @@ pub const FLA_TRIDIAG_INNER_TO_OUTER_B_RATIO: f64 = 0.25;
 pub const FLA_BIDIAG_INNER_TO_OUTER_B_RATIO: f64 = 0.25;
 pub const FLA_CAQR_INNER_TO_OUTER_B_RATIO: f64 = 0.25;
 pub const FLA_GEQRF_STHRESH: u32 = 32;
+pub const FLA_CGEQRF_STHRESH: u32 = 48;
+pub const FLA_ZGEQRF_STHRESH: u32 = 22;
 pub const FLA_GEQRF_BLOCK_SIZE: u32 = 32;
-pub const FLA_DGEQRF_MT_LARGE_M_THRESH: u32 = 128;
-pub const FLA_DGEQRF_MT_LARGE_N_THRESH: u32 = 128;
-pub const FLA_DGEQRF_MT_LARGE_PANEL_SIZE: u32 = 16;
-pub const FLA_DGEQRF_MT_THRESHOLD_8_THREADS: u32 = 15848840;
+pub const FLA_CACHE_LINE_SIZE_BYTES: u32 = 64;
+pub const FLA_GEQRF_MT_LARGE_M_THRESH: u32 = 128;
+pub const FLA_GEQRF_MT_LARGE_N_THRESH: u32 = 128;
+pub const FLA_GEQRF_MT_LARGE_PANEL_SIZE: u32 = 16;
+pub const FLA_GEQRF_MT_THRESHOLD_8_THREADS_REAL: u32 = 15848840;
+pub const FLA_CGEQRF_MT_THRESHOLD_8_THREADS: u32 = 1500000;
+pub const FLA_ZGEQRF_MT_THRESHOLD_8_THREADS: u32 = 4000000;
+pub const FLA_SGEQRF_MT_MIN_ELEMS: u32 = 50000;
+pub const FLA_GEQRF_MT_HUGE_MIN_THREADS: u32 = 32;
+pub const FLA_GEQRF_MT_WIDE_ASPECT: u32 = 2;
+pub const FLA_GEQRF_MT_WIDE_MIN_ELEMS: u32 = 1000000;
+pub const FLA_CGEQRF_MT_HUGE_THRESH: u32 = 9000000;
+pub const FLA_ZGEQRF_MT_HUGE_THRESH: u32 = 25000000;
 pub const FLA_DELQF_TRAN_THRESH: u32 = 1280;
 pub const FLA_POTRF_FLOAT_SMALL: u32 = 70;
 pub const FLA_POTRF_DOUBLE_SMALL: u32 = 75;
@@ -654,6 +665,8 @@ pub const FLA_DPOTRF_LOWER_MEDIUM: u32 = 75;
 pub const FLA_DPOTRF_UPPER_MEDIUM: u32 = 50;
 pub const FLA_POTRF_BLOCK_SIZE: u32 = 256;
 pub const FLA_POTRI_DOUBLE_SMALL: u32 = 65;
+pub const FLA_DGTSV_AVX512_MIN_NRHS: u32 = 8;
+pub const FLA_DGTSV_AVX2_MIN_NRHS: u32 = 4;
 pub const TALL_RATIO_THRESHOLD: f64 = 1.5;
 pub const WIDE_RATIO_THRESHOLD: f64 = 0.67;
 pub const FLA_GETRF_SMALL: u32 = 85;
@@ -670,6 +683,8 @@ pub const FLA_DGETRF_SMALL_AVX2_THRESH0: u32 = 81;
 pub const FLA_DGETRF_SMALL_AVX512_THRESH0: u32 = 160;
 pub const FLA_DGETRF_SMALL_AVX512_THRESH1: u32 = 128;
 pub const FLA_ZGETRF_SMALL_THRESH: u32 = 100;
+pub const FLA_CGETRF_SMALL_THRESH0: u32 = 10;
+pub const FLA_CGETRF_SMALL_THRESH: u32 = 100;
 pub const FLA_SSYTD2_SMALL_THRESH: u32 = 256;
 pub const FLA_MN_SIZE: u32 = 373321;
 pub const FLA_NFACT_PERCENT: f64 = 0.51;
@@ -687,6 +702,11 @@ pub const FLA_ZSCAL_INLINE_SMALL: u32 = 128;
 pub const FLA_ZUNGQR_BLOCK_SMALL_THRESH: u32 = 32;
 pub const FLA_DLARF_L_ST_BLOCKED_THRESH_M: u32 = 1000;
 pub const FLA_DLARF_L_ST_BLOCKED_THRESH_N: u32 = 100;
+pub const FLA_DLARF1_L_FUSED_SIMD_THRESH: u32 = 1048576;
+pub const FLA_DLARF1_R_SIMD_COLS_THRESH: u32 = 96;
+pub const FLA_DLARF1_R_SIMD_THRESH: u32 = 4096;
+pub const FLA_DLARF1_R_SIMD_LDC_ALIAS_MASK: u32 = 63;
+pub const FLA_DLARF1_R_SIMD_AVX512_THRESH_M: u32 = 8;
 pub const FLA_DLARF_L_THRESH_UNBLOCKED: u32 = 213760;
 pub const FLA_DLARF_L_THRESH_THREAD_8: u32 = 1048576;
 pub const FLA_DLARF_L_THRESH_THREAD_64: u32 = 45198729;
@@ -695,19 +715,29 @@ pub const FLA_DLARF_R_THRESH_THREAD_8: u32 = 6553600;
 pub const FLA_DLARF_R_THRESH_THREAD_64: u32 = 45198729;
 pub const FLA_DLARF_R_BLOCK_SIZE: u32 = 16;
 pub const FLA_DLARFT_BLOCK_NB: u32 = 16;
+pub const FLA_DLASR_L_SIMD_AVX512_THRESH_N: u32 = 8;
+pub const FLA_ZLARF1_SMALL_DIM_THRESH: u32 = 34;
+pub const FLA_ZLARF1_R_SIMD_AVX512_THRESH_M: u32 = 8;
 pub const FLA_ZLANGEM_SIMD_AVX512_THRESH_M: u32 = 15;
 pub const FLA_CLANGEM_SIMD_AVX512_THRESH_M: u32 = 15;
 pub const FLA_DNRM2_SMALL_THRESH0: u32 = 15;
 pub const FLA_IDAMAX_INLINE_SMALL_THRESH: u32 = 128;
 pub const FLA_DGEQP3_BLOCK_SMALL_THRESH: u32 = 32;
 pub const FLA_ZGEQP3_BLOCK_SMALL_THRESH: u32 = 32;
-pub const FLA_DGESVD_SMALL_SIZE_THRESH0: u32 = 16;
-pub const FLA_DGESVD_SMALL_SIZE_THRESH1: u32 = 128;
-pub const FLA_DGESVD_SMALL_SIZE_THRESH2: u32 = 386;
+pub const FLA_GESVD_SMALL_SIZE_THRESH0: u32 = 16;
+pub const FLA_GESVD_SMALL_SIZE_THRESH1: u32 = 128;
+pub const FLA_GESVD_SMALL_SIZE_THRESH2: u32 = 386;
 pub const FLA_DGESDD_SMALL_SIZE_THRESH: u32 = 40;
 pub const FLA_TRTRI_SMALL_THRESH0: u32 = 60;
-pub const FLA_DGEBRD_SMALL_SIZE_THRESH: u32 = 128;
+pub const FLA_DGEBRD_LARGE_SIZE_THRESH: u32 = 10000;
+pub const FLA_DGEBRD_SMALL_SIZE_THRESH: u32 = 160;
 pub const FLA_DGEBD2_SMALL_SIZE_THRESH: u32 = 140;
+pub const FLA_DORMQR_SMALL_SIZE_THRESH: u32 = 100;
+pub const FLA_DORMLQ_SMALL_SIZE_THRESH: u32 = 50;
+pub const FLA_DORMLQ_THREAD_THRESH0: u32 = 1200000000;
+pub const FLA_DORMLQ_THREAD_THRESH1: u64 = 6000000000;
+pub const FLA_DORMLQ_THREAD_THRESH2: u64 = 50000000000;
+pub const FLA_DORMLQ_MIN_SPLIT_PER_THREAD: u32 = 12;
 pub const FLA_ERROR_CODE_MIN: i32 = -10;
 pub const FLA_INVALID_SIDE: i32 = -10;
 pub const FLA_INVALID_UPLO: i32 = -11;
@@ -805,15 +835,14 @@ pub const FLA_LAPAC2FLAME_INVALID_RETURN: i32 = -108;
 pub const FLA_INVALID_SVD_TYPE_COMBINATION: i32 = -109;
 pub const FLA_INVALID_SVD_TYPE_AND_TRANS_COMBINATION: i32 = -110;
 pub const FLA_OBJECT_NOT_COMPARABLE: i32 = -111;
-pub const FLA_ERROR_CODE_MAX: i32 = -111;
+pub const FLA_MEMORY_ALLOCATION_FAILURE: i32 = -112;
+pub const FLA_ERROR_CODE_MAX: i32 = -112;
 pub const FLA_MAX_NUM_ERROR_MSGS: u32 = 150;
 pub const FLA_MAX_ERROR_MSG_LENGTH: u32 = 200;
 pub const F2C_proc_par_types: u32 = 1;
-pub const AOCL_DTL_TRACE_ENABLE: u32 = 0;
-pub const AOCL_DTL_DUMP_ENABLE: u32 = 0;
-pub const AOCL_DTL_LOG_ENABLE: u32 = 0;
-pub const LF_AOCL_DTL_LOG_ENABLE: u32 = 0;
 pub const LF_AOCL_DTL_TRACE_ENABLE: u32 = 0;
+pub const AOCL_DTL_DUMP_ENABLE: u32 = 0;
+pub const LF_AOCL_DTL_LOG_ENABLE: u32 = 0;
 pub const AOCL_DTL_LEVEL_ALL: u32 = 14;
 pub const AOCL_DTL_LEVEL_TRACE_8: u32 = 13;
 pub const AOCL_DTL_LEVEL_TRACE_7: u32 = 12;
@@ -863,6 +892,7 @@ pub const FLA_SPFFRT2__BSIZE_NL2: u32 = 4096;
 pub const FLA_SPFFRT2__BSIZE1: u32 = 8;
 pub const FLA_SPFFRT2__BSIZE2: u32 = 32;
 pub const FLA_SPFFRT2__BSIZE3: u32 = 64;
+pub const FLA_DSPFFRT2_ST__NTHREAD0: u32 = 128;
 pub const TRUE_: u32 = 1;
 pub const FALSE_: u32 = 0;
 pub const BLIS1_VECTOR_INTRINSIC_TYPE: u32 = 0;
@@ -1231,6 +1261,7 @@ pub enum fla_arch_t {
     FLA_ARCH_AVX = 2,
     FLA_ARCH_AVX2 = 3,
     FLA_ARCH_AVX512 = 4,
+    FLA_ARCH_AVX512DQ = 5,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -1257,6 +1288,30 @@ pub enum API_ID {
     FLA_ORMQR = 1,
     FLA_ORMLQ = 2,
 }
+#[repr(C)]
+#[repr(align(64))]
+#[derive(Debug, Copy, Clone)]
+pub struct __FLA_BARRIER {
+    pub __bindgen_anon_1: __FLA_BARRIER__bindgen_ty_1,
+    pub __bindgen_anon_2: __FLA_BARRIER__bindgen_ty_2,
+}
+#[repr(C)]
+#[repr(align(64))]
+#[derive(Debug, Copy, Clone)]
+pub struct __FLA_BARRIER__bindgen_ty_1 {
+    pub total_threads: aocl_int64_t,
+    pub wait_count: aocl_int64_t,
+    pub _pad1: [c_char; 48usize],
+}
+#[repr(C)]
+#[repr(align(64))]
+#[derive(Debug, Copy, Clone)]
+pub struct __FLA_BARRIER__bindgen_ty_2 {
+    pub release_flag: aocl_int64_t,
+    pub sense: aocl_int64_t,
+    pub _pad2: [c_char; 48usize],
+}
+pub type FLA_BARRIER = __FLA_BARRIER;
 pub type flag = c_long;
 pub type ftnlen = integer;
 pub type ftnint = c_long;
