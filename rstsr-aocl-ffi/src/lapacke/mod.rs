@@ -48,6 +48,7 @@ Please check
 - if you want to provide custom {LIB_NAME_SHOW} library, use environment variable `RSTSR_DYLOAD_{LIB_NAME}` or `RSTSR_DYLOAD` to specify the path to the library.
 - if `lib{LIB_NAME_LINK}.so` (linux) or `lib{LIB_NAME_LINK}.dylib` (macOS) or `lib{LIB_NAME_LINK}.dll` (Windows) is installed on your system.
 - if `LD_LIBRARY_PATH` (linux) or `DYLD_LIBRARY_PATH` (macOS) or `PATH` (Windows) environment variable is set correctly (any path that's visible to linker).
+- if your AOCL's `libflame.so` depends on `libaoclutils.so` (5.3 and later ship it), the directory holding it (e.g. `gcc/MT/lib_LP64`) must be on the loader path (`LD_LIBRARY_PATH`), even when `RSTSR_DYLOAD_AOCL_FLAME` points directly to `libflame.so`.
 - this crate does not use things like `LD_PRELOAD` or `DYLD_INSERT_LIBRARIES` to load the library.
 - this crate does not support static linking of libraries when dynamic-loading.
 

@@ -161,7 +161,7 @@
 #define FLA_ENABLE_AMD_OPT 1
 
 //Detrmines library Version
-#define FLA_LIBFLAME_VERSION   "5.3.0	Build 20260507"
+#define FLA_LIBFLAME_VERSION   "6.0.0	Build 20261026"
 
 // Determines OpenMP multithreading for AMD optimized code path 
 #define FLA_OPENMP_MULTITHREADING  1
@@ -197,12 +197,6 @@
 #define TIME_WITH_SYS_TIME 1
 #define _GNU_SOURCE 1
 #define __PROTOTYPES 1
-
-
-
-
-
-
 // end FLA_config.h
 // begin FLA_config_check.h
 
@@ -414,7 +408,7 @@
 #define FLA_ENABLE_AMD_OPT 1
 
 //Detrmines library Version
-#define FLA_LIBFLAME_VERSION   "5.3.0	Build 20260507"
+#define FLA_LIBFLAME_VERSION   "6.0.0	Build 20261026"
 
 // Determines OpenMP multithreading for AMD optimized code path 
 #define FLA_OPENMP_MULTITHREADING  1
@@ -450,12 +444,6 @@
 #define TIME_WITH_SYS_TIME 1
 #define _GNU_SOURCE 1
 #define __PROTOTYPES 1
-
-
-
-
-
-
 // end FLA_config.h
 // begin FLA_macro_defs.h
 			
@@ -496,7 +484,7 @@
          #define TLS_CLASS_SPEC
       #endif
    #else
-     #define TLS_CLASS_SPEC __thread 
+     #define TLS_CLASS_SPEC __thread
    #endif
 #else
    #define TLS_CLASS_SPEC
@@ -687,16 +675,30 @@
 #define FLA_BIDIAG_INNER_TO_OUTER_B_RATIO  (0.25)
 #define FLA_CAQR_INNER_TO_OUTER_B_RATIO    (0.25)
 
-// Matrix size thresholds for choosing unbloked non-FLA variant of QR for
-// small matrices
+// Matrix size thresholds for choosing the unblocked small-QR kernel
 #define FLA_GEQRF_STHRESH (32)
+#define FLA_CGEQRF_STHRESH (48)
+#define FLA_ZGEQRF_STHRESH (22)
 #define FLA_GEQRF_BLOCK_SIZE (32)
 
+// Cache line size in bytes, used for memory alignment
+#define FLA_CACHE_LINE_SIZE_BYTES (64)
+
 // Matrix size thresholds for choosing multithreaded QR for large matrices
-#define FLA_DGEQRF_MT_LARGE_M_THRESH (128)
-#define FLA_DGEQRF_MT_LARGE_N_THRESH (128)
-#define FLA_DGEQRF_MT_LARGE_PANEL_SIZE (16)
-#define FLA_DGEQRF_MT_THRESHOLD_8_THREADS (15848840)
+#define FLA_GEQRF_MT_LARGE_M_THRESH (128)
+#define FLA_GEQRF_MT_LARGE_N_THRESH (128)
+#define FLA_GEQRF_MT_LARGE_PANEL_SIZE (16)
+
+#define FLA_GEQRF_MT_THRESHOLD_8_THREADS_REAL (15848840)
+#define FLA_CGEQRF_MT_THRESHOLD_8_THREADS (1500000)
+#define FLA_ZGEQRF_MT_THRESHOLD_8_THREADS (4000000)
+
+#define FLA_SGEQRF_MT_MIN_ELEMS (50000)
+#define FLA_GEQRF_MT_HUGE_MIN_THREADS (32)
+#define FLA_GEQRF_MT_WIDE_ASPECT (2)
+#define FLA_GEQRF_MT_WIDE_MIN_ELEMS (1000000)
+#define FLA_CGEQRF_MT_HUGE_THRESH (9000000)
+#define FLA_ZGEQRF_MT_HUGE_THRESH (25000000)
 
 // Matrix size thresholds for choosing transposed QR for LQ
 #define FLA_DELQF_TRAN_THRESH (1280)
@@ -711,6 +713,13 @@
 
 // POTRI threshold numbers to chose paths for performance
 #define FLA_POTRI_DOUBLE_SMALL        (65)
+
+//GTSV, threshold numbers to chose paths for performance.
+// The optimized kernels vectorize across the NRHS columns (8-wide for AVX512,
+// 4-wide for AVX2), so the SIMD path is only chosen when there are enough
+// right-hand sides to fill the vector registers.
+#define FLA_DGTSV_AVX512_MIN_NRHS     (8)
+#define FLA_DGTSV_AVX2_MIN_NRHS       (4)
 
 //GETRF , threshold numbers to chose paths for performance
 #define TALL_RATIO_THRESHOLD 1.5
@@ -733,6 +742,9 @@
 #define FLA_DGETRF_SMALL_AVX512_THRESH1    (128)
 
 #define FLA_ZGETRF_SMALL_THRESH      (100)
+
+#define FLA_CGETRF_SMALL_THRESH0 (10)
+#define FLA_CGETRF_SMALL_THRESH (100)
 
 #define FLA_SSYTD2_SMALL_THRESH      (256)
 // GETRFNPI , these thresholds are used to chose between 3 algorithms to get best
@@ -757,6 +769,15 @@
 
 #define FLA_DLARF_L_ST_BLOCKED_THRESH_M (1000)
 #define FLA_DLARF_L_ST_BLOCKED_THRESH_N (100)
+
+#define FLA_DLARF1_L_FUSED_SIMD_THRESH (1048576)
+
+#define FLA_DLARF1_R_SIMD_COLS_THRESH (96)
+#define FLA_DLARF1_R_SIMD_THRESH (4096)
+
+#define FLA_DLARF1_R_SIMD_LDC_ALIAS_MASK (63)
+
+#define FLA_DLARF1_R_SIMD_AVX512_THRESH_M (8)
 #define FLA_DLARF_L_THRESH_UNBLOCKED (213760)
 #define FLA_DLARF_L_THRESH_THREAD_8 (1048576)
 #define FLA_DLARF_L_THRESH_THREAD_64 (45198729)
@@ -769,6 +790,15 @@
 
 #define FLA_DLARFT_BLOCK_NB (16)
 
+#define FLA_DLASR_L_SIMD_AVX512_THRESH_N (8)
+
+
+#ifndef FLA_ZLARF1_SMALL_DIM_THRESH
+#define FLA_ZLARF1_SMALL_DIM_THRESH (34)
+#endif
+#ifndef FLA_ZLARF1_R_SIMD_AVX512_THRESH_M
+#define FLA_ZLARF1_R_SIMD_AVX512_THRESH_M (8)
+#endif
 
 #define FLA_ZLANGEM_SIMD_AVX512_THRESH_M (15)
 #define FLA_CLANGEM_SIMD_AVX512_THRESH_M (15)
@@ -781,18 +811,36 @@
 #define FLA_DGEQP3_BLOCK_SMALL_THRESH    (32)
 #define FLA_ZGEQP3_BLOCK_SMALL_THRESH    (32)
 
-// DGESVD, DGESDD thresholds for small size optimization
-#define FLA_DGESVD_SMALL_SIZE_THRESH0    (16)
-#define FLA_DGESVD_SMALL_SIZE_THRESH1    (128)
-#define FLA_DGESVD_SMALL_SIZE_THRESH2    (386)
+// GESVD, DGESDD thresholds for small size optimization
+#define FLA_GESVD_SMALL_SIZE_THRESH0    (16)
+#define FLA_GESVD_SMALL_SIZE_THRESH1    (128)
+#define FLA_GESVD_SMALL_SIZE_THRESH2    (386)
 #define FLA_DGESDD_SMALL_SIZE_THRESH     (40)
 
 // TRTRI, threshold numbers to chose paths for performance
 #define FLA_TRTRI_SMALL_THRESH0      (60)
 
-// DGEBRD and DGEBD2 thresholds for lapack_API based code path for small sizes
-#define FLA_DGEBRD_SMALL_SIZE_THRESH    (128)
+// DGEBRD thresholds for lapack_API based code path for large sizes
+#define FLA_DGEBRD_LARGE_SIZE_THRESH    (10000)
+#define FLA_DGEBRD_SMALL_SIZE_THRESH    (160)
+
+// DGEBD2 thresholds for lapack_API based code path for small sizes
 #define FLA_DGEBD2_SMALL_SIZE_THRESH   (140)
+
+// DORMQR/DORMLQ threshold for small vs large sizes
+#define FLA_DORMQR_SMALL_SIZE_THRESH (100)
+#define FLA_DORMLQ_SMALL_SIZE_THRESH (50)
+
+// DORMLQ, work (m*n*k) thresholds selecting 8 / 16 / 32 / 64 threads.
+// Below each one the work per thread is too small to cover its share of the
+// threading overhead.
+#define FLA_DORMLQ_THREAD_THRESH0 (1200000000LL)
+#define FLA_DORMLQ_THREAD_THRESH1 (6000000000LL)
+#define FLA_DORMLQ_THREAD_THRESH2 (50000000000LL)
+
+// DORMLQ, smallest share of the split dimension (n for side='L', m for side='R')
+// worth giving a thread, for the same reason.
+#define FLA_DORMLQ_MIN_SPLIT_PER_THREAD (12)
 
 // --- Error-related macro definitions -----------------------------------------
 
@@ -896,9 +944,10 @@
 #define FLA_INVALID_SVD_TYPE_COMBINATION      (-109)
 #define FLA_INVALID_SVD_TYPE_AND_TRANS_COMBINATION (-110)
 #define FLA_OBJECT_NOT_COMPARABLE             (-111)
+#define FLA_MEMORY_ALLOCATION_FAILURE         (-112)
 
 // Necessary when computing whether an error code is defined.
-#define FLA_ERROR_CODE_MAX                    (-111)
+#define FLA_ERROR_CODE_MAX                    (-112)
 
 // Internal string matrix limits.
 #define FLA_MAX_NUM_ERROR_MSGS                 150
@@ -1336,32 +1385,21 @@ extern "C" {
 #define _AOCLDTLCF_H_
 
 
-#define AOCL_DTL_TRACE_ENABLE 0
+#ifndef LF_AOCL_DTL_TRACE_ENABLE
+#define LF_AOCL_DTL_TRACE_ENABLE 0
+#endif
 
 
 #define AOCL_DTL_DUMP_ENABLE 0
 
 
-#define AOCL_DTL_LOG_ENABLE 0
+#ifndef LF_AOCL_DTL_LOG_ENABLE
+#define LF_AOCL_DTL_LOG_ENABLE 0
+#endif
 
 
 
 #define AOCL_DTL_TRACE_LEVEL AOCL_DTL_LEVEL_TRACE_5
-
-// A workaround for autotools and cmake to work together. To be removed on complete migration to
-// cmake and defauilt values of AOCL_DTL_LOG_ENABLE and AOCL_DTL_TRACE_ENABLE to be set to 1. In
-// order to fully allow enabling and disbling of logs and trace from cmake commandline
-#if AOCL_DTL_LOG_ENABLE
-#define LF_AOCL_DTL_LOG_ENABLE 1
-#else
-#define LF_AOCL_DTL_LOG_ENABLE 0
-#endif
-
-#if AOCL_DTL_TRACE_ENABLE
-#define LF_AOCL_DTL_TRACE_ENABLE 1
-#else
-#define LF_AOCL_DTL_TRACE_ENABLE 0
-#endif
 
 
 #define AOCL_DTL_LEVEL_ALL (14)
@@ -1851,7 +1889,8 @@ typedef enum
     FLA_ARCH_SSE2,
     FLA_ARCH_AVX,
     FLA_ARCH_AVX2,
-    FLA_ARCH_AVX512
+    FLA_ARCH_AVX512,
+    FLA_ARCH_AVX512DQ
 
 } fla_arch_t;
 
@@ -1902,6 +1941,12 @@ void aocl_fla_init();
 
 
 void aocl_fla_finalize();
+
+
+int fla_thread_get_num_threads();
+
+
+void fla_thread_set_num_threads(int n_threads);
 
 #endif // FLA_CONTEXT_H
 // end FLA_Context.h
@@ -2285,6 +2330,555 @@ struct FLASH_Thread_s
 
 #endif // FLA_TYPE_DEFS_H
 // end FLA_type_defs.h
+// begin FLA_macro_defs.h
+			
+
+
+
+
+
+// --- Miscellaneous macro definitions -----------------------------------------
+#ifndef FLA_MACRO_DEFS_H
+#define FLA_MACRO_DEFS_H
+
+#undef  NULL
+#define NULL 0
+
+#ifdef FLA_ENABLE_WINDOWS_BUILD
+  #define restrict  __restrict
+#endif
+
+// --- Macro to enable/disable Thread Local Storage (TLS) for global variables -
+#if defined(WINDOWS_FLA_SHARED_BUILD) && defined(WINDOWS_FLA_TEST)
+ #define ENABLE_THREAD_LOCAL_STORAGE 0
+ #define LIBFLAME_IMPORT __declspec(dllimport)
+#else
+ #if defined(FLA_ENABLE_AMD_OPT) && !defined FLA_ENABLE_SUPERMATRIX
+   #define ENABLE_THREAD_LOCAL_STORAGE 1
+ #else
+   #define ENABLE_THREAD_LOCAL_STORAGE 0
+ #endif
+ #define LIBFLAME_IMPORT
+#endif
+
+#if ENABLE_THREAD_LOCAL_STORAGE
+   #if _WIN32
+      #if defined(FLA_ENABLE_WINDOWS_BUILD)
+         #define TLS_CLASS_SPEC __declspec(thread)
+      #else
+         #define TLS_CLASS_SPEC
+      #endif
+   #else
+     #define TLS_CLASS_SPEC __thread
+   #endif
+#else
+   #define TLS_CLASS_SPEC
+#endif
+
+// --- Type-related macro definitions ------------------------------------------
+
+// FLA_Bool
+#undef  TRUE
+#undef  FALSE
+#define TRUE  1
+#define FALSE 0
+
+// FLA_Error (non-specific)
+#define FLA_SUCCESS           (-1)
+#define FLA_FAILURE           (-2)
+
+// FLA_Quadrant
+#define FLA_TL                 11
+#define FLA_TR                 12
+#define FLA_BL                 21
+#define FLA_BR                 22
+
+// FLA_Datatype
+#define FLA_FLOAT             100
+#define FLA_DOUBLE            101
+#define FLA_COMPLEX           102
+#define FLA_DOUBLE_COMPLEX    103
+#define FLA_INT               104
+#define FLA_CONSTANT          105
+
+// FLA_Elemtype
+#define FLA_MATRIX            150
+#define FLA_SCALAR            151
+
+// FLA_Side
+#define FLA_TOP               200
+#define FLA_BOTTOM            201
+#define FLA_LEFT              210
+#define FLA_RIGHT             211
+#define FLA_SIDE_MASK         0x1
+
+// FLA_Uplo
+#define FLA_LOWER_TRIANGULAR  300
+#define FLA_UPPER_TRIANGULAR  301
+#define FLA_ZERO_MATRIX       310
+#define FLA_FULL_MATRIX       311
+#define FLA_UPLO_MASK         0x1
+
+// FLA_Trans
+#define FLA_NO_TRANSPOSE      400
+#define FLA_TRANSPOSE         401
+#define FLA_CONJ_TRANSPOSE    402
+#define FLA_CONJ_NO_TRANSPOSE 403
+#define FLA_TRANS_MASK        0x3
+
+// FLA_Conj
+#define FLA_NO_CONJUGATE      450
+#define FLA_CONJUGATE         451
+
+// FLA_Diag
+#define FLA_UNIT_DIAG         500
+#define FLA_NONUNIT_DIAG      501
+#define FLA_ZERO_DIAG         502
+#define FLA_DIAG_MASK         0x3
+
+// FLA_Dimension
+#define FLA_DIMENSION_M       600
+#define FLA_DIMENSION_K       601
+#define FLA_DIMENSION_N       602
+#define FLA_DIMENSION_MIN     603
+
+// FLA_Dimension_index
+#define FLA_DIM_M_INDEX         0
+#define FLA_DIM_K_INDEX         1
+#define FLA_DIM_N_INDEX         2
+#define FLA_DIM_MIN_INDEX       3
+#define FLA_DIM_INDEX_MASK    0x3
+
+// FLA_Pivot_type
+#define FLA_NATIVE_PIVOTS     700
+#define FLA_LAPACK_PIVOTS     701
+
+// FLA_Direct
+#define FLA_FORWARD           800
+#define FLA_BACKWARD          801
+
+// FLA_Store
+#define FLA_COLUMNWISE        900
+#define FLA_ROWWISE           901
+
+// FLA_Matrix_type
+#define FLA_FLAT             1000
+#define FLA_HIER             1001
+
+// FLA_Precision
+#define FLA_SINGLE_PRECISION 1100
+#define FLA_DOUBLE_PRECISION 1101
+
+// FLA_Domain
+#define FLA_REAL_DOMAIN      1200
+#define FLA_COMPLEX_DOMAIN   1201
+
+// FLA_Inv
+#define FLA_NO_INVERSE       1300
+#define FLA_INVERSE          1301
+
+// FLA_Evd_type
+#define FLA_EVD_WITHOUT_VECTORS         1400
+#define FLA_EVD_WITH_VECTORS            1401
+#define FLA_EVD_OF_TRIDIAG_WITH_VECTORS 1402
+
+// FLA_Svd_type
+#define FLA_SVD_VECTORS_ALL           1500
+#define FLA_SVD_VECTORS_MIN_COPY      1501
+#define FLA_SVD_VECTORS_MIN_OVERWRITE 1502
+#define FLA_SVD_VECTORS_NONE          1503
+
+// FLA_Machval
+#define FLA_MACH_START                1600
+#define FLA_MACH_EPS                  1600
+#define FLA_MACH_SFMIN                1601
+#define FLA_MACH_BASE                 1602
+#define FLA_MACH_PREC                 1603
+#define FLA_MACH_NDIGMANT             1604
+#define FLA_MACH_RND                  1605
+#define FLA_MACH_EMIN                 1606
+#define FLA_MACH_RMIN                 1607
+#define FLA_MACH_EMAX                 1608
+#define FLA_MACH_RMAX                 1609
+#define FLA_MACH_EPS2                 1610
+#define FLA_MACH_N_VALS                 11
+
+// FLA_Diag_off
+#define FLA_SUPER_DIAGONAL     ( 1)
+#define FLA_MAIN_DIAGONAL        0
+#define FLA_SUB_DIAGONAL       (-1)
+
+// FLAME threading model
+#define FLA_OPENMP              1
+#define FLA_PTHREADS            2
+
+// FLAME vector intrinsics types
+#define FLA_NO_INTRINSICS       0
+#define FLA_SSE_INTRINSICS      3
+
+// FLAME internal error checking level
+#define FLA_FULL_ERROR_CHECKING 2
+#define FLA_MIN_ERROR_CHECKING  1
+#define FLA_NO_ERROR_CHECKING   0
+
+// FLA_Datatype_index
+#define FLA_S_INDEX             0
+#define FLA_D_INDEX             1
+#define FLA_C_INDEX             2
+#define FLA_Z_INDEX             3
+#define FLA_DTYPE_INDEX_MASK  0x3
+
+#define FLA_SMALL_LU_BLOCKSIZE 64
+// Default blocksize if none are available.
+#ifndef FLA_DEFAULT_M_BLOCKSIZE
+  #define FLA_DEFAULT_M_BLOCKSIZE  128
+#endif
+#ifndef FLA_DEFAULT_K_BLOCKSIZE
+  #define FLA_DEFAULT_K_BLOCKSIZE  128
+#endif
+#ifndef FLA_DEFAULT_N_BLOCKSIZE
+  #define FLA_DEFAULT_N_BLOCKSIZE  128
+#endif
+
+// Blocksize for hierarchical storage of matrices for FLASH based
+// external interfaces
+#define FLA_EXT_HIER_BLOCKSIZE 128
+
+// QR and LQ factorizations typically has an inner blocksize that corresponds
+// to the length of the S (or T) block Householder matrix. For consistency, we
+// define the ratio of the inner blocksize to the outer blocksize here, as it
+// is used in several places. Note that other operations have analagous inner
+// blocksizes, which we also define in terms of the outer storage blocksize,
+// or in some cases such as Hessenberg, tridiagonal, and bidiagonal reductions,
+// in terms of the system-wide default blocksize.
+#define FLA_QR_INNER_TO_OUTER_B_RATIO      (0.25)
+#define FLA_LQ_INNER_TO_OUTER_B_RATIO      (0.25)
+#define FLA_LU_INNER_TO_OUTER_B_RATIO      (0.25)
+#define FLA_UDDATE_INNER_TO_OUTER_B_RATIO  (0.25)
+#define FLA_HESS_INNER_TO_OUTER_B_RATIO    (0.25)
+#define FLA_TRIDIAG_INNER_TO_OUTER_B_RATIO (0.25)
+#define FLA_BIDIAG_INNER_TO_OUTER_B_RATIO  (0.25)
+#define FLA_CAQR_INNER_TO_OUTER_B_RATIO    (0.25)
+
+// Matrix size thresholds for choosing the unblocked small-QR kernel
+#define FLA_GEQRF_STHRESH (32)
+#define FLA_CGEQRF_STHRESH (48)
+#define FLA_ZGEQRF_STHRESH (22)
+#define FLA_GEQRF_BLOCK_SIZE (32)
+
+// Cache line size in bytes, used for memory alignment
+#define FLA_CACHE_LINE_SIZE_BYTES (64)
+
+// Matrix size thresholds for choosing multithreaded QR for large matrices
+#define FLA_GEQRF_MT_LARGE_M_THRESH (128)
+#define FLA_GEQRF_MT_LARGE_N_THRESH (128)
+#define FLA_GEQRF_MT_LARGE_PANEL_SIZE (16)
+
+#define FLA_GEQRF_MT_THRESHOLD_8_THREADS_REAL (15848840)
+#define FLA_CGEQRF_MT_THRESHOLD_8_THREADS (1500000)
+#define FLA_ZGEQRF_MT_THRESHOLD_8_THREADS (4000000)
+
+#define FLA_SGEQRF_MT_MIN_ELEMS (50000)
+#define FLA_GEQRF_MT_HUGE_MIN_THREADS (32)
+#define FLA_GEQRF_MT_WIDE_ASPECT (2)
+#define FLA_GEQRF_MT_WIDE_MIN_ELEMS (1000000)
+#define FLA_CGEQRF_MT_HUGE_THRESH (9000000)
+#define FLA_ZGEQRF_MT_HUGE_THRESH (25000000)
+
+// Matrix size thresholds for choosing transposed QR for LQ
+#define FLA_DELQF_TRAN_THRESH (1280)
+
+//POTRF, threshold numbers to chose paths for performance
+#define FLA_POTRF_FLOAT_SMALL         (70)
+#define FLA_POTRF_DOUBLE_SMALL        (75)
+#define FLA_DPOTRF_LOWER_SMALL        (18)
+#define FLA_DPOTRF_LOWER_MEDIUM       (75)
+#define FLA_DPOTRF_UPPER_MEDIUM       (50)
+#define FLA_POTRF_BLOCK_SIZE          (256)
+
+// POTRI threshold numbers to chose paths for performance
+#define FLA_POTRI_DOUBLE_SMALL        (65)
+
+//GTSV, threshold numbers to chose paths for performance.
+// The optimized kernels vectorize across the NRHS columns (8-wide for AVX512,
+// 4-wide for AVX2), so the SIMD path is only chosen when there are enough
+// right-hand sides to fill the vector registers.
+#define FLA_DGTSV_AVX512_MIN_NRHS     (8)
+#define FLA_DGTSV_AVX2_MIN_NRHS       (4)
+
+//GETRF , threshold numbers to chose paths for performance
+#define TALL_RATIO_THRESHOLD 1.5
+#define WIDE_RATIO_THRESHOLD 0.67
+#define FLA_GETRF_SMALL               (85)
+#define FLA_GETRF_FLOAT               (1440)
+#define FLA_GETRF_COMPLEX             (670)
+#define FLA_GETRF_DOUBLE_COMPLEX      (1630)
+
+#define FLA_SGETRF_SMALL_THRESH1      (117)
+#define FLA_SGETRF_MEDIUM_THRESH0     (480)
+
+#define FLA_SGETRF_SMALL_THRESH0      (7)
+#define FLA_SGETRF_SMALL_AVX2_THRESH0      (31)
+#define FLA_SGETRF_SMALL_AVX512_THRESH0    (156)
+
+#define FLA_DGETRF_SMALL_THRESH0      (8)
+#define FLA_DGETRF_SMALL_AVX2_THRESH0      (81)
+#define FLA_DGETRF_SMALL_AVX512_THRESH0    (160)
+#define FLA_DGETRF_SMALL_AVX512_THRESH1    (128)
+
+#define FLA_ZGETRF_SMALL_THRESH      (100)
+
+#define FLA_CGETRF_SMALL_THRESH0 (10)
+#define FLA_CGETRF_SMALL_THRESH (100)
+
+#define FLA_SSYTD2_SMALL_THRESH      (256)
+// GETRFNPI , these thresholds are used to chose between 3 algorithms to get best
+// results in terms of perfmormance
+#define FLA_MN_SIZE            (373321)
+#define FLA_NFACT_PERCENT      (0.51)
+#define FLA_FULL_DGER_CONSTANT (200)
+
+// ORGQR , threshold numbers to chose paths for performance
+#define FLA_DGEMV_DGER_SIMD_SMALL_THRESH   (128)
+#define FLA_DGEMV_DGER_SIMD_SMALL_THRESH_M (6)
+#define FLA_DGEMV_DGER_SIMD_AVX512_THRESH_M (25)
+#define FLA_ZGEMV_ZGER_SIMD_AXV2_THRESH_M (8)
+#define FLA_ZGEMV_ZGER_SIMD_AXV512_THRESH_M (49)
+#define FLA_SSCAL_INLINE_SMALL          (512)
+#define FLA_DSCAL_INLINE_SMALL          (512)
+#define FLA_ZGERC_INLINE_SMALL_THRESH0  (128)
+#define FLA_ZGERC_INLINE_SMALL_THRESH1  (32)
+#define FLA_ZSCAL_INLINE_SMALL          (128)
+#define FLA_ZUNGQR_BLOCK_SMALL_THRESH   (32)
+
+
+#define FLA_DLARF_L_ST_BLOCKED_THRESH_M (1000)
+#define FLA_DLARF_L_ST_BLOCKED_THRESH_N (100)
+
+#define FLA_DLARF1_L_FUSED_SIMD_THRESH (1048576)
+
+#define FLA_DLARF1_R_SIMD_COLS_THRESH (96)
+#define FLA_DLARF1_R_SIMD_THRESH (4096)
+
+#define FLA_DLARF1_R_SIMD_LDC_ALIAS_MASK (63)
+
+#define FLA_DLARF1_R_SIMD_AVX512_THRESH_M (8)
+#define FLA_DLARF_L_THRESH_UNBLOCKED (213760)
+#define FLA_DLARF_L_THRESH_THREAD_8 (1048576)
+#define FLA_DLARF_L_THRESH_THREAD_64 (45198729)
+
+#define FLA_DLARF_R_THRESH_UNBLOCKED (15000)
+#define FLA_DLARF_R_THRESH_THREAD_8 (6553600)
+#define FLA_DLARF_R_THRESH_THREAD_64 (45198729)
+#define FLA_DLARF_R_BLOCK_SIZE (16)
+
+
+#define FLA_DLARFT_BLOCK_NB (16)
+
+#define FLA_DLASR_L_SIMD_AVX512_THRESH_N (8)
+
+
+#ifndef FLA_ZLARF1_SMALL_DIM_THRESH
+#define FLA_ZLARF1_SMALL_DIM_THRESH (34)
+#endif
+#ifndef FLA_ZLARF1_R_SIMD_AVX512_THRESH_M
+#define FLA_ZLARF1_R_SIMD_AVX512_THRESH_M (8)
+#endif
+
+#define FLA_ZLANGEM_SIMD_AVX512_THRESH_M (15)
+#define FLA_CLANGEM_SIMD_AVX512_THRESH_M (15)
+
+// DNRM2 threshold numbers to chose AVX kernel
+#define FLA_DNRM2_SMALL_THRESH0  (15)
+
+// GEQP3 , threshold numbers to chose paths for performance
+#define FLA_IDAMAX_INLINE_SMALL_THRESH   (128)
+#define FLA_DGEQP3_BLOCK_SMALL_THRESH    (32)
+#define FLA_ZGEQP3_BLOCK_SMALL_THRESH    (32)
+
+// GESVD, DGESDD thresholds for small size optimization
+#define FLA_GESVD_SMALL_SIZE_THRESH0    (16)
+#define FLA_GESVD_SMALL_SIZE_THRESH1    (128)
+#define FLA_GESVD_SMALL_SIZE_THRESH2    (386)
+#define FLA_DGESDD_SMALL_SIZE_THRESH     (40)
+
+// TRTRI, threshold numbers to chose paths for performance
+#define FLA_TRTRI_SMALL_THRESH0      (60)
+
+// DGEBRD thresholds for lapack_API based code path for large sizes
+#define FLA_DGEBRD_LARGE_SIZE_THRESH    (10000)
+#define FLA_DGEBRD_SMALL_SIZE_THRESH    (160)
+
+// DGEBD2 thresholds for lapack_API based code path for small sizes
+#define FLA_DGEBD2_SMALL_SIZE_THRESH   (140)
+
+// DORMQR/DORMLQ threshold for small vs large sizes
+#define FLA_DORMQR_SMALL_SIZE_THRESH (100)
+#define FLA_DORMLQ_SMALL_SIZE_THRESH (50)
+
+// DORMLQ, work (m*n*k) thresholds selecting 8 / 16 / 32 / 64 threads.
+// Below each one the work per thread is too small to cover its share of the
+// threading overhead.
+#define FLA_DORMLQ_THREAD_THRESH0 (1200000000LL)
+#define FLA_DORMLQ_THREAD_THRESH1 (6000000000LL)
+#define FLA_DORMLQ_THREAD_THRESH2 (50000000000LL)
+
+// DORMLQ, smallest share of the split dimension (n for side='L', m for side='R')
+// worth giving a thread, for the same reason.
+#define FLA_DORMLQ_MIN_SPLIT_PER_THREAD (12)
+
+// --- Error-related macro definitions -----------------------------------------
+
+// Useful when determining the relative index base of the error codes.
+#define FLA_ERROR_CODE_MIN                    (-10)
+
+// FLA_Error values.
+#define FLA_INVALID_SIDE                      (-10)
+#define FLA_INVALID_UPLO                      (-11)
+#define FLA_INVALID_TRANS                     (-12)
+#define FLA_INVALID_TRANS_GIVEN_DATATYPE      (-13)
+#define FLA_INVALID_CONJ                      (-14)
+#define FLA_INVALID_DIRECT                    (-15)
+#define FLA_INVALID_STOREV                    (-16)
+#define FLA_INVALID_DATATYPE                  (-17)
+#define FLA_INVALID_INTEGER_DATATYPE          (-18)
+#define FLA_INVALID_REAL_DATATYPE             (-19)
+#define FLA_INVALID_COMPLEX_DATATYPE          (-20)
+#define FLA_OBJECT_NOT_INTEGER                (-21)
+#define FLA_OBJECT_NOT_REAL                   (-22)
+#define FLA_OBJECT_NOT_COMPLEX                (-23)
+#define FLA_OBJECT_NOT_SQUARE                 (-24)
+#define FLA_OBJECT_NOT_SCALAR                 (-25)
+#define FLA_OBJECT_NOT_VECTOR                 (-26)
+#define FLA_INCONSISTENT_DATATYPES            (-27)
+#define FLA_NONCONFORMAL_DIMENSIONS           (-28)
+#define FLA_UNEQUAL_VECTOR_DIMS               (-29)
+#define FLA_INVALID_HESSENBERG_INDICES        (-30)
+#define FLA_NULL_POINTER                      (-32)
+#define FLA_SPECIFIED_OBJ_DIM_MISMATCH        (-33)
+#define FLA_INVALID_PIVOT_TYPE                (-35)
+#define FLA_MALLOC_RETURNED_NULL_POINTER      (-37)
+#define FLA_OBJECT_BASE_BUFFER_MISMATCH       (-38)
+#define FLA_OBJECTS_NOT_VERTICALLY_ADJ        (-39)
+#define FLA_OBJECTS_NOT_HORIZONTALLY_ADJ      (-40)
+#define FLA_ADJACENT_OBJECT_DIM_MISMATCH      (-41)
+#define FLA_OBJECTS_NOT_VERTICALLY_ALIGNED    (-42)
+#define FLA_OBJECTS_NOT_HORIZONTALLY_ALIGNED  (-43)
+#define FLA_INVALID_FLOATING_DATATYPE         (-44)
+#define FLA_OBJECT_NOT_FLOATING_POINT         (-45)
+#define FLA_INVALID_BLOCKSIZE_VALUE           (-46)
+#define FLA_OPEN_RETURNED_ERROR               (-47)
+#define FLA_LSEEK_RETURNED_ERROR              (-48)
+#define FLA_CLOSE_RETURNED_ERROR              (-49)
+#define FLA_UNLINK_RETURNED_ERROR             (-50)
+#define FLA_READ_RETURNED_ERROR               (-51)
+#define FLA_WRITE_RETURNED_ERROR              (-52)
+#define FLA_INVALID_QUADRANT                  (-53)
+#define FLA_NOT_YET_IMPLEMENTED               (-54)
+#define FLA_EXPECTED_NONNEGATIVE_VALUE        (-55)
+#define FLA_SUPERMATRIX_NOT_ENABLED           (-56)
+#define FLA_UNDEFINED_ERROR_CODE              (-57)
+#define FLA_INVALID_DIAG                      (-58)
+#define FLA_INCONSISTENT_OBJECT_PRECISION     (-59)
+#define FLA_INVALID_BLOCKSIZE_OBJ             (-60)
+#define FLA_VECTOR_DIM_BELOW_MIN              (-61)
+#define FLA_PTHREAD_CREATE_RETURNED_ERROR     (-63)
+#define FLA_PTHREAD_JOIN_RETURNED_ERROR       (-64)
+#define FLA_INVALID_ISGN_VALUE                (-65)
+#define FLA_CHOL_FAILED_MATRIX_NOT_SPD        (-67)
+#define FLA_INVALID_ELEMTYPE                  (-68)
+#define FLA_POSIX_MEMALIGN_FAILED             (-69)
+#define FLA_INVALID_SUBMATRIX_DIMS            (-70)
+#define FLA_INVALID_SUBMATRIX_OFFSET          (-71)
+#define FLA_OBJECT_NOT_SCALAR_ELEMTYPE        (-72)
+#define FLA_OBJECT_NOT_MATRIX_ELEMTYPE        (-73)
+#define FLA_ENCOUNTERED_NON_POSITIVE_NTHREADS (-74)
+#define FLA_INVALID_CONJ_GIVEN_DATATYPE       (-75)
+#define FLA_INVALID_COMPLEX_TRANS             (-76)
+#define FLA_INVALID_REAL_TRANS                (-77)
+#define FLA_INVALID_BLAS_TRANS                (-78)
+#define FLA_INVALID_NONCONSTANT_DATATYPE      (-79)
+#define FLA_OBJECT_NOT_NONCONSTANT            (-80)
+#define FLA_OBJECT_DATATYPES_NOT_EQUAL        (-82)
+#define FLA_DIVIDE_BY_ZERO                    (-83)
+#define FLA_OBJECT_ELEMTYPES_NOT_EQUAL        (-84)
+#define FLA_INVALID_PIVOT_INDEX_RANGE         (-85)
+#define FLA_HOUSEH_PANEL_MATRIX_TOO_SMALL     (-86)
+#define FLA_INVALID_OBJECT_LENGTH             (-87)
+#define FLA_INVALID_OBJECT_WIDTH              (-88)
+#define FLA_INVALID_ERROR_CHECKING_LEVEL      (-89)
+#define FLA_ATTEMPTED_OVER_REPART_2X2         (-90)
+#define FLA_ATTEMPTED_OVER_REPART_2X1         (-91)
+#define FLA_ATTEMPTED_OVER_REPART_1X2         (-92)
+#define FLA_EXTERNAL_LAPACK_NOT_IMPLEMENTED   (-93)
+#define FLA_INVALID_ROW_STRIDE                (-94)
+#define FLA_INVALID_COL_STRIDE                (-95)
+#define FLA_INVALID_STRIDE_COMBINATION        (-96)
+#define FLA_INVALID_VECTOR_DIM                (-97)
+#define FLA_EXPECTED_ROW_VECTOR               (-98)
+#define FLA_EXPECTED_COL_VECTOR               (-99)
+#define FLA_INVALID_INVERSE                   (-100)
+#define FLA_MALLOC_GPU_RETURNED_NULL_POINTER  (-101)
+#define FLA_INVALID_EVD_TYPE                  (-102)
+#define FLA_INVALID_SVD_TYPE                  (-103)
+#define FLA_INVALID_MACHVAL                   (-104)
+#define FLA_INVALID_DIAG_OFFSET               (-105)
+#define FLA_EXPECTED_COL_STORAGE              (-106)
+#define FLA_EXPECTED_ROW_STORAGE              (-107)
+#define FLA_LAPAC2FLAME_INVALID_RETURN        (-108)
+#define FLA_INVALID_SVD_TYPE_COMBINATION      (-109)
+#define FLA_INVALID_SVD_TYPE_AND_TRANS_COMBINATION (-110)
+#define FLA_OBJECT_NOT_COMPARABLE             (-111)
+#define FLA_MEMORY_ALLOCATION_FAILURE         (-112)
+
+// Necessary when computing whether an error code is defined.
+#define FLA_ERROR_CODE_MAX                    (-112)
+
+// Internal string matrix limits.
+#define FLA_MAX_NUM_ERROR_MSGS                 150
+#define FLA_MAX_ERROR_MSG_LENGTH               200
+
+// Error code translation and output macro definition.
+#define FLA_Check_error_code( code ) \
+        FLA_Check_error_code_helper( code, __FILE__, __LINE__ )
+
+
+
+// --- Common functions implemented as macros ----------------------------------
+
+#define fla_min( x, y )    \
+({                         \
+   __typeof__(x) _x = (x); \
+   __typeof__(y) _y = (y); \
+   _x < _y ? _x : _y;      \
+})
+
+#define fla_max( x, y )    \
+({                         \
+   __typeof__(x) _x = (x); \
+   __typeof__(y) _y = (y); \
+   _x > _y ? _x : _y;      \
+})
+
+#undef signof
+#define signof( a, b ) ( (b) >= 0 ? (a) : -(a) )
+
+#ifndef __cplusplus
+
+ #undef exchange
+ #define exchange( a, b, temp ) { temp = a; a = b; b = temp; }
+
+#endif
+
+// --- Other macro definitions -------------------------------------------------
+
+#define FLA_NEGATE( a ) \
+        ( a.base == FLA_ONE.base ? FLA_MINUS_ONE : FLA_ONE )
+
+#endif
+
+// end FLA_macro_defs.h
+#include <immintrin.h> // skipped
 
 
 typedef enum
@@ -2295,9 +2889,109 @@ typedef enum
 } API_ID;
 #endif
 
+void FLA_Thread_get_subrange(int thread_ID, int num_threads, fla_dim_t range, fla_dim_t *sub_range,
+                             fla_dim_t *index);
+void FLA_Thread_get_subrange_chunks(int thread_ID, int num_threads,
+                                      size_t elem_size_in_bytes, fla_dim_t range, fla_dim_t *sub_range,
+                                      fla_dim_t *index, fla_dim_t *thread_threshold);
+void FLA_Thread_optimum(API_ID family, int *actual_num_threads);
 
-void FLA_Thread_get_subrange( int thread_ID, int num_threads, fla_dim_t range, fla_dim_t *sub_range, fla_dim_t *index );
-void FLA_Thread_optimum( API_ID family, int *actual_num_threads);
+
+
+#ifndef FLA_BARRIER_DEFINED
+#define FLA_BARRIER_DEFINED
+
+typedef struct __attribute__((aligned(FLA_CACHE_LINE_SIZE_BYTES))) __FLA_BARRIER
+{
+    
+    
+    struct __attribute__((aligned(FLA_CACHE_LINE_SIZE_BYTES)))
+    {
+        volatile aocl_int64_t total_threads;
+        volatile aocl_int64_t wait_count;
+        
+        char _pad1[FLA_CACHE_LINE_SIZE_BYTES - 2 * sizeof(aocl_int64_t)];
+    };
+    
+    struct __attribute__((aligned(FLA_CACHE_LINE_SIZE_BYTES)))
+    {
+        volatile aocl_int64_t release_flag;
+        volatile aocl_int64_t sense;
+        
+        char _pad2[FLA_CACHE_LINE_SIZE_BYTES - 2 * sizeof(aocl_int64_t)];
+    };
+} FLA_BARRIER;
+
+
+#define FLA_BARRIER_INIT(barrier, num_threads)                                        \
+    do                                                                                \
+    {                                                                                 \
+        (barrier).total_threads = num_threads;  \
+        (barrier).wait_count = 0;                     \
+        (barrier).release_flag = 0;              \
+        (barrier).sense = 0;                                \
+    } while(0)
+
+
+#define FLA_BARRIER_WAIT(barrier)                                                               \
+    do                                                                                          \
+    {                                                                                           \
+        volatile aocl_int64_t tmp_wait_count;            \
+        volatile aocl_int64_t local_sense = __atomic_load_n(&(barrier).sense, __ATOMIC_ACQUIRE);\
+        int spin_count = 0;                                       \
+                      \
+        while(__atomic_load_n(&(barrier).release_flag, __ATOMIC_ACQUIRE) != local_sense)        \
+        {                                                                                       \
+            _mm_pause();                     \
+            if(++spin_count > 64)                                                               \
+            {                                                                                   \
+                spin_count = 0;                                                                 \
+                __builtin_ia32_pause();                                                         \
+            }                                                                                   \
+        }                                                                                       \
+                                                         \
+        tmp_wait_count = __atomic_fetch_add(&(barrier).wait_count, 1, __ATOMIC_ACQ_REL);        \
+                               \
+        if(tmp_wait_count == (barrier).total_threads - 1)                                       \
+        {                                                                                       \
+                                                             \
+            __atomic_store_n(&(barrier).wait_count, 0, __ATOMIC_RELEASE);                       \
+                                               \
+            aocl_int64_t next_sense = local_sense + 1;                                          \
+            __atomic_store_n(&(barrier).sense, next_sense, __ATOMIC_RELEASE);                   \
+            __atomic_store_n(&(barrier).release_flag, next_sense, __ATOMIC_RELEASE);            \
+        }                                                                                       \
+        else                                                                                    \
+        {                                                                                       \
+                                                  \
+            spin_count = 0;                                                                     \
+            aocl_int64_t expected_sense = local_sense + 1;                                      \
+            while(__atomic_load_n(&(barrier).release_flag, __ATOMIC_ACQUIRE) != expected_sense) \
+            {                                                                                   \
+                _mm_pause();                     \
+                if(++spin_count > 64)                                                           \
+                {                                                                               \
+                    spin_count = 0;                                                             \
+                    for(int i = 0; i < 8; i++)                                                  \
+                        _mm_pause();                                                            \
+                }                                                                               \
+            }                                                                                   \
+        }                                                                                       \
+    } while(0)
+
+#endif 
+
+
+#define fla_atomic_max(ptr, max_val)                                                             \
+    do                                                                                           \
+    {                                                                                            \
+        aocl_int64_t old_val = __atomic_load_n((ptr), __ATOMIC_RELAXED);  \
+                \
+        while(old_val < (max_val)                                                                \
+              && !__atomic_compare_exchange_n((ptr), &old_val, (max_val), 0, __ATOMIC_RELEASE,   \
+                                              __ATOMIC_RELAXED))                                 \
+            ;                                                                                    \
+    } while(0)
 
 #endif// end FLA_Threads.h
 // begin aocl_lapack.h
@@ -3539,6 +4233,10 @@ void aocl_lapack_clarfb_gett(char *ident, aocl_int64_t *m, aocl_int64_t *n, aocl
                              scomplex *b, aocl_int64_t *ldb, scomplex *work, aocl_int64_t *ldwork);
 void aocl_lapack_clarf(char *side, aocl_int64_t *m, aocl_int64_t *n, scomplex *v, aocl_int64_t *incv,
                        scomplex *tau, scomplex *c__, aocl_int64_t *ldc, scomplex *work);
+void aocl_lapack_clarf1f(char *side, aocl_int64_t *m, aocl_int64_t *n, scomplex *v, aocl_int64_t *incv,
+                        scomplex *tau, scomplex *c__, aocl_int64_t *ldc, scomplex *work);
+void aocl_lapack_clarf1l(char *side, aocl_int64_t *m, aocl_int64_t *n, scomplex *v, aocl_int64_t *incv,
+                        scomplex *tau, scomplex *c__, aocl_int64_t *ldc, scomplex *work);
 void aocl_lapack_clarfg(aocl_int64_t *n, scomplex *alpha, scomplex *x, aocl_int64_t *incx,
                         scomplex *tau);
 void aocl_lapack_clarfgp(aocl_int64_t *n, scomplex *alpha, scomplex *x, aocl_int64_t *incx,
@@ -4798,6 +5496,12 @@ void aocl_lapack_dlarfb_gett(char *ident, aocl_int64_t *m, aocl_int64_t *n, aocl
 void aocl_lapack_dlarf(char *side, aocl_int64_t *m, aocl_int64_t *n, doublereal *v,
                        aocl_int64_t *incv, doublereal *tau, doublereal *c__, aocl_int64_t *ldc,
                        doublereal *work);
+void aocl_lapack_dlarf1f(char *side, aocl_int64_t *m, aocl_int64_t *n, doublereal *v,
+                         aocl_int64_t *incv, doublereal *tau, doublereal *c__, aocl_int64_t *ldc,
+                         doublereal *work);
+void aocl_lapack_dlarf1l(char *side, aocl_int64_t *m, aocl_int64_t *n, doublereal *v,
+                         aocl_int64_t *incv, doublereal *tau, doublereal *c__, aocl_int64_t *ldc,
+                         doublereal *work);
 void aocl_lapack_dlarfg(aocl_int64_t *n, doublereal *alpha, doublereal *x, aocl_int64_t *incx,
                         doublereal *tau);
 void aocl_lapack_dlarfgp(aocl_int64_t *n, doublereal *alpha, doublereal *x, aocl_int64_t *incx,
@@ -6254,6 +6958,8 @@ void aocl_lapack_slarfb_gett(char *ident, aocl_int64_t *m, aocl_int64_t *n, aocl
 void aocl_lapack_slarf(char *side, aocl_int64_t *m, aocl_int64_t *n, real *v, aocl_int64_t *incv,
                        real *tau, real *c__, aocl_int64_t *ldc, real *work);
 void aocl_lapack_slarf1f(char *side, aocl_int64_t *m, aocl_int64_t *n, real *v, aocl_int64_t *incv,
+                         real *tau, real *c__, aocl_int64_t *ldc, real *work);
+void aocl_lapack_slarf1l(char *side, aocl_int64_t *m, aocl_int64_t *n, real *v, aocl_int64_t *incv,
                          real *tau, real *c__, aocl_int64_t *ldc, real *work);
 void aocl_lapack_slarfg(aocl_int64_t *n, real *alpha, real *x, aocl_int64_t *incx, real *tau);
 void aocl_lapack_slarfgp(aocl_int64_t *n, real *alpha, real *x, aocl_int64_t *incx, real *tau);
@@ -8004,6 +8710,12 @@ void aocl_lapack_zlarfb_gett(char *ident, aocl_int64_t *m, aocl_int64_t *n, aocl
 void aocl_lapack_zlarf(char *side, aocl_int64_t *m, aocl_int64_t *n, dcomplex *v,
                        aocl_int64_t *incv, dcomplex *tau, dcomplex *c__,
                        aocl_int64_t *ldc, dcomplex *work);
+void aocl_lapack_zlarf1f(char *side, aocl_int64_t *m, aocl_int64_t *n, dcomplex *v,
+                         aocl_int64_t *incv, dcomplex *tau, dcomplex *c__,
+                         aocl_int64_t *ldc, dcomplex *work);
+void aocl_lapack_zlarf1l(char *side, aocl_int64_t *m, aocl_int64_t *n, dcomplex *v,
+                         aocl_int64_t *incv, dcomplex *tau, dcomplex *c__,
+                         aocl_int64_t *ldc, dcomplex *work);
 void aocl_lapack_zlarfg(aocl_int64_t *n, dcomplex *alpha, dcomplex *x, aocl_int64_t *incx,
                         dcomplex *tau);
 void aocl_lapack_zlarfgp(aocl_int64_t *n, dcomplex *alpha, dcomplex *x,
@@ -14015,6 +14727,12 @@ void aocl_lapack_zlarfb_gett(char *ident, aocl_int64_t *m, aocl_int64_t *n, aocl
 void aocl_lapack_zlarf(char *side, aocl_int64_t *m, aocl_int64_t *n, dcomplex *v,
                        aocl_int64_t *incv, dcomplex *tau, dcomplex *c__,
                        aocl_int64_t *ldc, dcomplex *work);
+void aocl_lapack_zlarf1f(char *side, aocl_int64_t *m, aocl_int64_t *n, dcomplex *v,
+                         aocl_int64_t *incv, dcomplex *tau, dcomplex *c__,
+                         aocl_int64_t *ldc, dcomplex *work);
+void aocl_lapack_zlarf1l(char *side, aocl_int64_t *m, aocl_int64_t *n, dcomplex *v,
+                         aocl_int64_t *incv, dcomplex *tau, dcomplex *c__,
+                         aocl_int64_t *ldc, dcomplex *work);
 void aocl_lapack_zlarfg(aocl_int64_t *n, dcomplex *alpha, dcomplex *x, aocl_int64_t *incx,
                         dcomplex *tau);
 void aocl_lapack_zlarfgp(aocl_int64_t *n, dcomplex *alpha, dcomplex *x,
@@ -15302,6 +16020,7 @@ void aocl_lapack_zlassq(aocl_int64_t *n, dcomplex *x, aocl_int64_t *incx, double
 void aocl_lapack_ilaver(aocl_int64_t *vers_major__, aocl_int64_t *vers_minor__, aocl_int64_t *vers_patch__);
 #endif // end aocl_lapack.h
 // begin aocl_fla_lapack.h
+
 #ifndef AOCL_FLA_LAPACK_H
 #define AOCL_FLA_LAPACK_H
 
@@ -15919,6 +16638,9 @@ int lapack_dgelqf(aocl_int64_t *m, aocl_int64_t *n, doublereal *a, aocl_int64_t 
 int lapack_dbdsqr_small(char *uplo, aocl_int64_t *n, aocl_int64_t *ncvt, aocl_int64_t *nru,
                         doublereal *d__, doublereal *e, doublereal *vt, aocl_int64_t *ldvt,
                         doublereal *u, aocl_int64_t *ldu, aocl_int64_t *info);
+int lapack_sbdsqr_small(char *uplo, aocl_int64_t *n, aocl_int64_t *ncvt, aocl_int64_t *nru,
+                        real *d__, real *e, real *vt, aocl_int64_t *ldvt, real *u,
+                        aocl_int64_t *ldu, aocl_int64_t *info);
 int lapack_sorml2(char *side, char *trans, aocl_int64_t *m, aocl_int64_t *n, aocl_int64_t *k,
                   real *a, aocl_int64_t *lda, real *tau, real *c__, aocl_int64_t *ldc, real *work,
                   aocl_int64_t *info);
@@ -17146,6 +17868,8 @@ extern "C" {
 #define F77_clarcm AOCL_LAPACK_FUNC( clarcm , CLARCM )
 #define F77_clarfb AOCL_LAPACK_FUNC( clarfb , CLARFB )
 #define F77_clarf AOCL_LAPACK_FUNC( clarf , CLARF )
+#define F77_clarf1f AOCL_LAPACK_FUNC( clarf1f , CLARF1F )
+#define F77_clarf1l AOCL_LAPACK_FUNC( clarf1l , CLARF1L )
 #define F77_clarfg AOCL_LAPACK_FUNC( clarfg , CLARFG )
 #define F77_clarfgp AOCL_LAPACK_FUNC( clarfgp , CLARFGP )
 #define F77_clarft AOCL_LAPACK_FUNC( clarft , CLARFT )
@@ -17571,6 +18295,8 @@ extern "C" {
 #define F77_dlar2v AOCL_LAPACK_FUNC( dlar2v , DLAR2V )
 #define F77_dlarfb AOCL_LAPACK_FUNC( dlarfb , DLARFB )
 #define F77_dlarf AOCL_LAPACK_FUNC( dlarf , DLARF )
+#define F77_dlarf1f AOCL_LAPACK_FUNC( dlarf1f , DLARF1F )
+#define F77_dlarf1l AOCL_LAPACK_FUNC( dlarf1l , DLARF1L )
 #define F77_dlarfg AOCL_LAPACK_FUNC( dlarfg , DLARFG )
 #define F77_dlarfgp AOCL_LAPACK_FUNC( dlarfgp , DLARFGP )
 #define F77_dlarft AOCL_LAPACK_FUNC( dlarft , DLARFT )
@@ -18087,6 +18813,7 @@ extern "C" {
 #define F77_slarfb AOCL_LAPACK_FUNC( slarfb , SLARFB )
 #define F77_slarf AOCL_LAPACK_FUNC( slarf , SLARF )
 #define F77_slarf1f AOCL_LAPACK_FUNC( slarf1f , SLARF1F )
+#define F77_slarf1l AOCL_LAPACK_FUNC( slarf1l , SLARF1L )
 #define F77_slarfg AOCL_LAPACK_FUNC( slarfg , SLARFG )
 #define F77_slarfgp AOCL_LAPACK_FUNC( slarfgp , SLARFGP )
 #define F77_slarft AOCL_LAPACK_FUNC( slarft , SLARFT )
@@ -18658,6 +19385,8 @@ extern "C" {
 #define F77_zlarcm AOCL_LAPACK_FUNC( zlarcm , ZLARCM )
 #define F77_zlarfb AOCL_LAPACK_FUNC( zlarfb , ZLARFB )
 #define F77_zlarf AOCL_LAPACK_FUNC( zlarf , ZLARF )
+#define F77_zlarf1f AOCL_LAPACK_FUNC( zlarf1f , ZLARF1F )
+#define F77_zlarf1l AOCL_LAPACK_FUNC( zlarf1l , ZLARF1L )
 #define F77_zlarfg AOCL_LAPACK_FUNC( zlarfg , ZLARFG )
 #define F77_zlarfgp AOCL_LAPACK_FUNC( zlarfgp , ZLARFGP )
 #define F77_zlarft AOCL_LAPACK_FUNC( zlarft , ZLARFT )
@@ -19255,6 +19984,8 @@ extern "C" {
 #define LAPACK_EXPORT_clarcm F77_FUNC( clarcm , CLARCM )
 #define LAPACK_EXPORT_clarfb F77_FUNC( clarfb , CLARFB )
 #define LAPACK_EXPORT_clarf F77_FUNC( clarf , CLARF )
+#define LAPACK_EXPORT_clarf1f F77_FUNC( clarf1f , CLARF1F )
+#define LAPACK_EXPORT_clarf1l F77_FUNC( clarf1l , CLARF1L )
 #define LAPACK_EXPORT_clarfg F77_FUNC( clarfg , CLARFG )
 #define LAPACK_EXPORT_clarfgp F77_FUNC( clarfgp , CLARFGP )
 #define LAPACK_EXPORT_clarft F77_FUNC( clarft , CLARFT )
@@ -19680,6 +20411,8 @@ extern "C" {
 #define LAPACK_EXPORT_dlar2v F77_FUNC( dlar2v , DLAR2V )
 #define LAPACK_EXPORT_dlarfb F77_FUNC( dlarfb , DLARFB )
 #define LAPACK_EXPORT_dlarf F77_FUNC( dlarf , DLARF )
+#define LAPACK_EXPORT_dlarf1f F77_FUNC( dlarf1f , DLARF1F )
+#define LAPACK_EXPORT_dlarf1l F77_FUNC( dlarf1l , DLARF1L )
 #define LAPACK_EXPORT_dlarfg F77_FUNC( dlarfg , DLARFG )
 #define LAPACK_EXPORT_dlarfgp F77_FUNC( dlarfgp , DLARFGP )
 #define LAPACK_EXPORT_dlarft F77_FUNC( dlarft , DLARFT )
@@ -20196,6 +20929,7 @@ extern "C" {
 #define LAPACK_EXPORT_slarfb F77_FUNC( slarfb , SLARFB )
 #define LAPACK_EXPORT_slarf F77_FUNC( slarf , SLARF )
 #define LAPACK_EXPORT_slarf1f F77_FUNC( slarf1f , SLARF1F )
+#define LAPACK_EXPORT_slarf1l F77_FUNC( slarf1l , SLARF1L )
 #define LAPACK_EXPORT_slarfg F77_FUNC( slarfg , SLARFG )
 #define LAPACK_EXPORT_slarfgp F77_FUNC( slarfgp , SLARFGP )
 #define LAPACK_EXPORT_slarft F77_FUNC( slarft , SLARFT )
@@ -20767,6 +21501,8 @@ extern "C" {
 #define LAPACK_EXPORT_zlarcm F77_FUNC( zlarcm , ZLARCM )
 #define LAPACK_EXPORT_zlarfb F77_FUNC( zlarfb , ZLARFB )
 #define LAPACK_EXPORT_zlarf F77_FUNC( zlarf , ZLARF )
+#define LAPACK_EXPORT_zlarf1f F77_FUNC( zlarf1f , ZLARF1F )
+#define LAPACK_EXPORT_zlarf1l F77_FUNC( zlarf1l , ZLARF1L )
 #define LAPACK_EXPORT_zlarfg F77_FUNC( zlarfg , ZLARFG )
 #define LAPACK_EXPORT_zlarfgp F77_FUNC( zlarfgp , ZLARFGP )
 #define LAPACK_EXPORT_zlarft F77_FUNC( zlarft , ZLARFT )
@@ -21442,6 +22178,8 @@ void LAPACK_EXPORT_clar2v(aocl_int_t* n, scomplex* x, scomplex* y, scomplex* z, 
 void LAPACK_EXPORT_clarcm(aocl_int_t* m, aocl_int_t* n, float* a, aocl_int_t* lda, scomplex* b, aocl_int_t* ldb, scomplex* c, aocl_int_t* ldc, float* rwork);
 void LAPACK_EXPORT_clarfb(char* side, char* trans, char* direct, char* storev, aocl_int_t* m, aocl_int_t* n, aocl_int_t* k, scomplex* v, aocl_int_t* ldv, scomplex* t, aocl_int_t* ldt, scomplex* c, aocl_int_t* ldc, scomplex* work, aocl_int_t* ldwork);
 void LAPACK_EXPORT_clarf(char* side, aocl_int_t* m, aocl_int_t* n, scomplex* v, aocl_int_t* incv, scomplex* tau, scomplex* c, aocl_int_t* ldc, scomplex* work);
+void LAPACK_EXPORT_clarf1f(char* side, aocl_int_t* m, aocl_int_t* n, scomplex* v, aocl_int_t* incv, scomplex* tau, scomplex* c, aocl_int_t* ldc, scomplex* work);
+void LAPACK_EXPORT_clarf1l(char* side, aocl_int_t* m, aocl_int_t* n, scomplex* v, aocl_int_t* incv, scomplex* tau, scomplex* c, aocl_int_t* ldc, scomplex* work);
 void LAPACK_EXPORT_clarfg(aocl_int_t* n, scomplex* alpha, scomplex* x, aocl_int_t* incx, scomplex* tau);
 void LAPACK_EXPORT_clarfgp(aocl_int_t* n, scomplex* alpha, scomplex* x, aocl_int_t* incx, scomplex* tau);
 void LAPACK_EXPORT_clarft(char* direct, char* storev, aocl_int_t* n, aocl_int_t* k, scomplex* v, aocl_int_t* ldv, scomplex* tau, scomplex* t, aocl_int_t* ldt);
@@ -21843,6 +22581,8 @@ void LAPACK_EXPORT_dlar1v(aocl_int_t* n, aocl_int_t* b1, aocl_int_t* bn, double*
 void LAPACK_EXPORT_dlar2v(aocl_int_t* n, double* x, double* y, double* z, aocl_int_t* incx, double* c, double* s, aocl_int_t* incc);
 void LAPACK_EXPORT_dlarfb(char* side, char* trans, char* direct, char* storev, aocl_int_t* m, aocl_int_t* n, aocl_int_t* k, double* v, aocl_int_t* ldv, double* t, aocl_int_t* ldt, double* c, aocl_int_t* ldc, double* work, aocl_int_t* ldwork);
 void LAPACK_EXPORT_dlarf(char* side, aocl_int_t* m, aocl_int_t* n, double* v, aocl_int_t* incv, double* tau, double* c, aocl_int_t* ldc, double* work);
+void LAPACK_EXPORT_dlarf1f(char* side, aocl_int_t* m, aocl_int_t* n, double* v, aocl_int_t* incv, double* tau, double* c, aocl_int_t* ldc, double* work);
+void LAPACK_EXPORT_dlarf1l(char* side, aocl_int_t* m, aocl_int_t* n, double* v, aocl_int_t* incv, double* tau, double* c, aocl_int_t* ldc, double* work);
 void LAPACK_EXPORT_dlarfg(aocl_int_t* n, double* alpha, double* x, aocl_int_t* incx, double* tau);
 void LAPACK_EXPORT_dlarfgp(aocl_int_t* n, double* alpha, double* x, aocl_int_t* incx, double* tau);
 void LAPACK_EXPORT_dlarft(char* direct, char* storev, aocl_int_t* n, aocl_int_t* k, double* v, aocl_int_t* ldv, double* tau, double* t, aocl_int_t* ldt);
@@ -22333,6 +23073,7 @@ void LAPACK_EXPORT_slar2v(aocl_int_t* n, float* x, float* y, float* z, aocl_int_
 void LAPACK_EXPORT_slarfb(char* side, char* trans, char* direct, char* storev, aocl_int_t* m, aocl_int_t* n, aocl_int_t* k, float* v, aocl_int_t* ldv, float* t, aocl_int_t* ldt, float* c, aocl_int_t* ldc, float* work, aocl_int_t* ldwork);
 void LAPACK_EXPORT_slarf(char* side, aocl_int_t* m, aocl_int_t* n, float* v, aocl_int_t* incv, float* tau, float* c, aocl_int_t* ldc, float* work);
 void LAPACK_EXPORT_slarf1f(char* side, aocl_int_t* m, aocl_int_t* n, float* v, aocl_int_t* incv, float* tau, float* c, aocl_int_t* ldc, float* work);
+void LAPACK_EXPORT_slarf1l(char* side, aocl_int_t* m, aocl_int_t* n, float* v, aocl_int_t* incv, float* tau, float* c, aocl_int_t* ldc, float* work);
 void LAPACK_EXPORT_slarfg(aocl_int_t* n, float* alpha, float* x, aocl_int_t* incx, float* tau);
 void LAPACK_EXPORT_slarfgp(aocl_int_t* n, float* alpha, float* x, aocl_int_t* incx, float* tau);
 void LAPACK_EXPORT_slarft(char* direct, char* storev, aocl_int_t* n, aocl_int_t* k, float* v, aocl_int_t* ldv, float* tau, float* t, aocl_int_t* ldt);
@@ -22873,6 +23614,8 @@ void LAPACK_EXPORT_zlar2v(aocl_int_t* n, dcomplex* x, dcomplex* y, dcomplex* z, 
 void LAPACK_EXPORT_zlarcm(aocl_int_t* m, aocl_int_t* n, double* a, aocl_int_t* lda, dcomplex* b, aocl_int_t* ldb, dcomplex* c, aocl_int_t* ldc, double* rwork);
 void LAPACK_EXPORT_zlarfb(char* side, char* trans, char* direct, char* storev, aocl_int_t* m, aocl_int_t* n, aocl_int_t* k, dcomplex* v, aocl_int_t* ldv, dcomplex* t, aocl_int_t* ldt, dcomplex* c, aocl_int_t* ldc, dcomplex* work, aocl_int_t* ldwork);
 void LAPACK_EXPORT_zlarf(char* side, aocl_int_t* m, aocl_int_t* n, dcomplex* v, aocl_int_t* incv, dcomplex* tau, dcomplex* c, aocl_int_t* ldc, dcomplex* work);
+void LAPACK_EXPORT_zlarf1f(char* side, aocl_int_t* m, aocl_int_t* n, dcomplex* v, aocl_int_t* incv, dcomplex* tau, dcomplex* c, aocl_int_t* ldc, dcomplex* work);
+void LAPACK_EXPORT_zlarf1l(char* side, aocl_int_t* m, aocl_int_t* n, dcomplex* v, aocl_int_t* incv, dcomplex* tau, dcomplex* c, aocl_int_t* ldc, dcomplex* work);
 void LAPACK_EXPORT_zlarfg(aocl_int_t* n, dcomplex* alpha, dcomplex* x, aocl_int_t* incx, dcomplex* tau);
 void LAPACK_EXPORT_zlarfgp(aocl_int_t* n, dcomplex* alpha, dcomplex* x, aocl_int_t* incx, dcomplex* tau);
 void LAPACK_EXPORT_zlarft(char* direct, char* storev, aocl_int_t* n, aocl_int_t* k, dcomplex* v, aocl_int_t* ldv, dcomplex* tau, dcomplex* t, aocl_int_t* ldt);
@@ -23267,7 +24010,7 @@ void LAPACK_EXPORT_zgedmdq(char *jobs, char *jobz, char *jobr, char *jobq, char 
 #define FLA_SPFFRT2__BSIZE1           (8)
 #define FLA_SPFFRT2__BSIZE2           (32)
 #define FLA_SPFFRT2__BSIZE3           (64)
-
+#define FLA_DSPFFRT2_ST__NTHREAD0     (128)
 
 
 #ifdef __cplusplus
@@ -23923,6 +24666,8 @@ typedef struct Namelist Namelist;
 #define clar2v_                  CLAR2V 
 #define clarcm_                  CLARCM 
 #define clarf_                   CLARF 
+#define clarf1f_                 CLARF1F 
+#define clarf1l_                 CLARF1L 
 #define clarfb_                  CLARFB 
 #define clarfg_                  CLARFG 
 #define clarfgp_                 CLARFGP 
@@ -24339,6 +25084,8 @@ typedef struct Namelist Namelist;
 #define dlar1v_                  DLAR1V 
 #define dlar2v_                  DLAR2V 
 #define dlarf_                   DLARF 
+#define dlarf1f_                 DLARF1F
+#define dlarf1l_                 DLARF1L
 #define dlarfb_                  DLARFB 
 #define dlarfg_                  DLARFG 
 #define dlarfgp_                 DLARFGP 
@@ -24855,6 +25602,7 @@ typedef struct Namelist Namelist;
 #define slar2v_                  SLAR2V 
 #define slarf_                   SLARF 
 #define slarf1f_                 SLARF1F
+#define slarf1l_                 SLARF1L
 #define slarfb_                  SLARFB 
 #define slarfg_                  SLARFG 
 #define slarfgp_                 SLARFGP 
@@ -25416,6 +26164,8 @@ typedef struct Namelist Namelist;
 #define zlar2v_                  ZLAR2V 
 #define zlarcm_                  ZLARCM 
 #define zlarf_                   ZLARF 
+#define zlarf1f_                 ZLARF1F 
+#define zlarf1l_                 ZLARF1L 
 #define zlarfb_                  ZLARFB 
 #define zlarfg_                  ZLARFG 
 #define zlarfgp_                 ZLARFGP 
@@ -26112,7 +26862,9 @@ typedef struct Namelist Namelist;
 #define clar1v_                  clar1v 
 #define clar2v_                  clar2v 
 #define clarcm_                  clarcm 
-#define clarf_                   clarf 
+#define clarf_                   clarf
+#define clarf1f_                 clarf1f
+#define clarf1l_                 clarf1l
 #define clarfb_                  clarfb 
 #define clarfg_                  clarfg 
 #define clarfgp_                 clarfgp 
@@ -26529,6 +27281,8 @@ typedef struct Namelist Namelist;
 #define dlar1v_                  dlar1v 
 #define dlar2v_                  dlar2v 
 #define dlarf_                   dlarf 
+#define dlarf1f_                 dlarf1f 
+#define dlarf1l_                 dlarf1l 
 #define dlarfb_                  dlarfb 
 #define dlarfg_                  dlarfg 
 #define dlarfgp_                 dlarfgp 
@@ -27045,6 +27799,7 @@ typedef struct Namelist Namelist;
 #define slar2v_                  slar2v 
 #define slarf_                   slarf 
 #define slarf1f_                 slarf1f
+#define slarf1l_                 slarf1l
 #define slarfb_                  slarfb 
 #define slarfg_                  slarfg 
 #define slarfgp_                 slarfgp 
@@ -27606,6 +28361,8 @@ typedef struct Namelist Namelist;
 #define zlar2v_                  zlar2v 
 #define zlarcm_                  zlarcm 
 #define zlarf_                   zlarf 
+#define zlarf1f_                 zlarf1f 
+#define zlarf1l_                 zlarf1l 
 #define zlarfb_                  zlarfb 
 #define zlarfg_                  zlarfg 
 #define zlarfgp_                 zlarfgp 
@@ -28017,7 +28774,7 @@ typedef struct Namelist Namelist;
 #define FLA_ENABLE_AMD_OPT 1
 
 //Detrmines library Version
-#define FLA_LIBFLAME_VERSION   "5.3.0	Build 20260507"
+#define FLA_LIBFLAME_VERSION   "6.0.0	Build 20261026"
 
 // Determines OpenMP multithreading for AMD optimized code path 
 #define FLA_OPENMP_MULTITHREADING  1
@@ -28053,12 +28810,6 @@ typedef struct Namelist Namelist;
 #define TIME_WITH_SYS_TIME 1
 #define _GNU_SOURCE 1
 #define __PROTOTYPES 1
-
-
-
-
-
-
 // end FLA_config.h
 // begin FLA_macro_defs.h
 			
@@ -28099,7 +28850,7 @@ typedef struct Namelist Namelist;
          #define TLS_CLASS_SPEC
       #endif
    #else
-     #define TLS_CLASS_SPEC __thread 
+     #define TLS_CLASS_SPEC __thread
    #endif
 #else
    #define TLS_CLASS_SPEC
@@ -28290,16 +29041,30 @@ typedef struct Namelist Namelist;
 #define FLA_BIDIAG_INNER_TO_OUTER_B_RATIO  (0.25)
 #define FLA_CAQR_INNER_TO_OUTER_B_RATIO    (0.25)
 
-// Matrix size thresholds for choosing unbloked non-FLA variant of QR for
-// small matrices
+// Matrix size thresholds for choosing the unblocked small-QR kernel
 #define FLA_GEQRF_STHRESH (32)
+#define FLA_CGEQRF_STHRESH (48)
+#define FLA_ZGEQRF_STHRESH (22)
 #define FLA_GEQRF_BLOCK_SIZE (32)
 
+// Cache line size in bytes, used for memory alignment
+#define FLA_CACHE_LINE_SIZE_BYTES (64)
+
 // Matrix size thresholds for choosing multithreaded QR for large matrices
-#define FLA_DGEQRF_MT_LARGE_M_THRESH (128)
-#define FLA_DGEQRF_MT_LARGE_N_THRESH (128)
-#define FLA_DGEQRF_MT_LARGE_PANEL_SIZE (16)
-#define FLA_DGEQRF_MT_THRESHOLD_8_THREADS (15848840)
+#define FLA_GEQRF_MT_LARGE_M_THRESH (128)
+#define FLA_GEQRF_MT_LARGE_N_THRESH (128)
+#define FLA_GEQRF_MT_LARGE_PANEL_SIZE (16)
+
+#define FLA_GEQRF_MT_THRESHOLD_8_THREADS_REAL (15848840)
+#define FLA_CGEQRF_MT_THRESHOLD_8_THREADS (1500000)
+#define FLA_ZGEQRF_MT_THRESHOLD_8_THREADS (4000000)
+
+#define FLA_SGEQRF_MT_MIN_ELEMS (50000)
+#define FLA_GEQRF_MT_HUGE_MIN_THREADS (32)
+#define FLA_GEQRF_MT_WIDE_ASPECT (2)
+#define FLA_GEQRF_MT_WIDE_MIN_ELEMS (1000000)
+#define FLA_CGEQRF_MT_HUGE_THRESH (9000000)
+#define FLA_ZGEQRF_MT_HUGE_THRESH (25000000)
 
 // Matrix size thresholds for choosing transposed QR for LQ
 #define FLA_DELQF_TRAN_THRESH (1280)
@@ -28314,6 +29079,13 @@ typedef struct Namelist Namelist;
 
 // POTRI threshold numbers to chose paths for performance
 #define FLA_POTRI_DOUBLE_SMALL        (65)
+
+//GTSV, threshold numbers to chose paths for performance.
+// The optimized kernels vectorize across the NRHS columns (8-wide for AVX512,
+// 4-wide for AVX2), so the SIMD path is only chosen when there are enough
+// right-hand sides to fill the vector registers.
+#define FLA_DGTSV_AVX512_MIN_NRHS     (8)
+#define FLA_DGTSV_AVX2_MIN_NRHS       (4)
 
 //GETRF , threshold numbers to chose paths for performance
 #define TALL_RATIO_THRESHOLD 1.5
@@ -28336,6 +29108,9 @@ typedef struct Namelist Namelist;
 #define FLA_DGETRF_SMALL_AVX512_THRESH1    (128)
 
 #define FLA_ZGETRF_SMALL_THRESH      (100)
+
+#define FLA_CGETRF_SMALL_THRESH0 (10)
+#define FLA_CGETRF_SMALL_THRESH (100)
 
 #define FLA_SSYTD2_SMALL_THRESH      (256)
 // GETRFNPI , these thresholds are used to chose between 3 algorithms to get best
@@ -28360,6 +29135,15 @@ typedef struct Namelist Namelist;
 
 #define FLA_DLARF_L_ST_BLOCKED_THRESH_M (1000)
 #define FLA_DLARF_L_ST_BLOCKED_THRESH_N (100)
+
+#define FLA_DLARF1_L_FUSED_SIMD_THRESH (1048576)
+
+#define FLA_DLARF1_R_SIMD_COLS_THRESH (96)
+#define FLA_DLARF1_R_SIMD_THRESH (4096)
+
+#define FLA_DLARF1_R_SIMD_LDC_ALIAS_MASK (63)
+
+#define FLA_DLARF1_R_SIMD_AVX512_THRESH_M (8)
 #define FLA_DLARF_L_THRESH_UNBLOCKED (213760)
 #define FLA_DLARF_L_THRESH_THREAD_8 (1048576)
 #define FLA_DLARF_L_THRESH_THREAD_64 (45198729)
@@ -28372,6 +29156,15 @@ typedef struct Namelist Namelist;
 
 #define FLA_DLARFT_BLOCK_NB (16)
 
+#define FLA_DLASR_L_SIMD_AVX512_THRESH_N (8)
+
+
+#ifndef FLA_ZLARF1_SMALL_DIM_THRESH
+#define FLA_ZLARF1_SMALL_DIM_THRESH (34)
+#endif
+#ifndef FLA_ZLARF1_R_SIMD_AVX512_THRESH_M
+#define FLA_ZLARF1_R_SIMD_AVX512_THRESH_M (8)
+#endif
 
 #define FLA_ZLANGEM_SIMD_AVX512_THRESH_M (15)
 #define FLA_CLANGEM_SIMD_AVX512_THRESH_M (15)
@@ -28384,18 +29177,36 @@ typedef struct Namelist Namelist;
 #define FLA_DGEQP3_BLOCK_SMALL_THRESH    (32)
 #define FLA_ZGEQP3_BLOCK_SMALL_THRESH    (32)
 
-// DGESVD, DGESDD thresholds for small size optimization
-#define FLA_DGESVD_SMALL_SIZE_THRESH0    (16)
-#define FLA_DGESVD_SMALL_SIZE_THRESH1    (128)
-#define FLA_DGESVD_SMALL_SIZE_THRESH2    (386)
+// GESVD, DGESDD thresholds for small size optimization
+#define FLA_GESVD_SMALL_SIZE_THRESH0    (16)
+#define FLA_GESVD_SMALL_SIZE_THRESH1    (128)
+#define FLA_GESVD_SMALL_SIZE_THRESH2    (386)
 #define FLA_DGESDD_SMALL_SIZE_THRESH     (40)
 
 // TRTRI, threshold numbers to chose paths for performance
 #define FLA_TRTRI_SMALL_THRESH0      (60)
 
-// DGEBRD and DGEBD2 thresholds for lapack_API based code path for small sizes
-#define FLA_DGEBRD_SMALL_SIZE_THRESH    (128)
+// DGEBRD thresholds for lapack_API based code path for large sizes
+#define FLA_DGEBRD_LARGE_SIZE_THRESH    (10000)
+#define FLA_DGEBRD_SMALL_SIZE_THRESH    (160)
+
+// DGEBD2 thresholds for lapack_API based code path for small sizes
 #define FLA_DGEBD2_SMALL_SIZE_THRESH   (140)
+
+// DORMQR/DORMLQ threshold for small vs large sizes
+#define FLA_DORMQR_SMALL_SIZE_THRESH (100)
+#define FLA_DORMLQ_SMALL_SIZE_THRESH (50)
+
+// DORMLQ, work (m*n*k) thresholds selecting 8 / 16 / 32 / 64 threads.
+// Below each one the work per thread is too small to cover its share of the
+// threading overhead.
+#define FLA_DORMLQ_THREAD_THRESH0 (1200000000LL)
+#define FLA_DORMLQ_THREAD_THRESH1 (6000000000LL)
+#define FLA_DORMLQ_THREAD_THRESH2 (50000000000LL)
+
+// DORMLQ, smallest share of the split dimension (n for side='L', m for side='R')
+// worth giving a thread, for the same reason.
+#define FLA_DORMLQ_MIN_SPLIT_PER_THREAD (12)
 
 // --- Error-related macro definitions -----------------------------------------
 
@@ -28499,9 +29310,10 @@ typedef struct Namelist Namelist;
 #define FLA_INVALID_SVD_TYPE_COMBINATION      (-109)
 #define FLA_INVALID_SVD_TYPE_AND_TRANS_COMBINATION (-110)
 #define FLA_OBJECT_NOT_COMPARABLE             (-111)
+#define FLA_MEMORY_ALLOCATION_FAILURE         (-112)
 
 // Necessary when computing whether an error code is defined.
-#define FLA_ERROR_CODE_MAX                    (-111)
+#define FLA_ERROR_CODE_MAX                    (-112)
 
 // Internal string matrix limits.
 #define FLA_MAX_NUM_ERROR_MSGS                 150
@@ -38169,6 +38981,10 @@ fla_dim_t   FLA_LU_piv_small_d_var1( fla_dim_t *m, fla_dim_t *n, doublereal *a, 
                                    aocl_int_t *ipiv, fla_dim_t *info );
 fla_dim_t   FLA_LU_piv_small_d_var2( fla_dim_t *m, fla_dim_t *n, doublereal *a, fla_dim_t *lda,
                                    aocl_int_t *ipiv, fla_dim_t *info );
+fla_dim_t   FLA_LU_piv_c_var0(fla_dim_t* m, fla_dim_t* n, scomplex* a, fla_dim_t* lda, 
+                                   aocl_int_t* ipiv, fla_dim_t* info);
+fla_dim_t   FLA_LU_piv_c_parallel( fla_dim_t* m, fla_dim_t* n, scomplex* a, fla_dim_t* lda, 
+                                   aocl_int_t* ipiv, fla_dim_t* info);
 int   FLA_LU_piv_small_z_var0( fla_dim_t *m, fla_dim_t *n, dcomplex *a, fla_dim_t *lda,
                                    aocl_int_t *ipiv, fla_dim_t *info);
 int   FLA_LU_piv_z_var0(fla_dim_t *m, fla_dim_t *n, dcomplex *a, fla_dim_t *lda, aocl_int_t *ipiv, fla_dim_t *info);
@@ -50490,6 +51306,8 @@ extern "C" {
 #define F77_clarcm AOCL_LAPACK_FUNC( clarcm , CLARCM )
 #define F77_clarfb AOCL_LAPACK_FUNC( clarfb , CLARFB )
 #define F77_clarf AOCL_LAPACK_FUNC( clarf , CLARF )
+#define F77_clarf1f AOCL_LAPACK_FUNC( clarf1f , CLARF1F )
+#define F77_clarf1l AOCL_LAPACK_FUNC( clarf1l , CLARF1L )
 #define F77_clarfg AOCL_LAPACK_FUNC( clarfg , CLARFG )
 #define F77_clarfgp AOCL_LAPACK_FUNC( clarfgp , CLARFGP )
 #define F77_clarft AOCL_LAPACK_FUNC( clarft , CLARFT )
@@ -50915,6 +51733,8 @@ extern "C" {
 #define F77_dlar2v AOCL_LAPACK_FUNC( dlar2v , DLAR2V )
 #define F77_dlarfb AOCL_LAPACK_FUNC( dlarfb , DLARFB )
 #define F77_dlarf AOCL_LAPACK_FUNC( dlarf , DLARF )
+#define F77_dlarf1f AOCL_LAPACK_FUNC( dlarf1f , DLARF1F )
+#define F77_dlarf1l AOCL_LAPACK_FUNC( dlarf1l , DLARF1L )
 #define F77_dlarfg AOCL_LAPACK_FUNC( dlarfg , DLARFG )
 #define F77_dlarfgp AOCL_LAPACK_FUNC( dlarfgp , DLARFGP )
 #define F77_dlarft AOCL_LAPACK_FUNC( dlarft , DLARFT )
@@ -51431,6 +52251,7 @@ extern "C" {
 #define F77_slarfb AOCL_LAPACK_FUNC( slarfb , SLARFB )
 #define F77_slarf AOCL_LAPACK_FUNC( slarf , SLARF )
 #define F77_slarf1f AOCL_LAPACK_FUNC( slarf1f , SLARF1F )
+#define F77_slarf1l AOCL_LAPACK_FUNC( slarf1l , SLARF1L )
 #define F77_slarfg AOCL_LAPACK_FUNC( slarfg , SLARFG )
 #define F77_slarfgp AOCL_LAPACK_FUNC( slarfgp , SLARFGP )
 #define F77_slarft AOCL_LAPACK_FUNC( slarft , SLARFT )
@@ -52002,6 +52823,8 @@ extern "C" {
 #define F77_zlarcm AOCL_LAPACK_FUNC( zlarcm , ZLARCM )
 #define F77_zlarfb AOCL_LAPACK_FUNC( zlarfb , ZLARFB )
 #define F77_zlarf AOCL_LAPACK_FUNC( zlarf , ZLARF )
+#define F77_zlarf1f AOCL_LAPACK_FUNC( zlarf1f , ZLARF1F )
+#define F77_zlarf1l AOCL_LAPACK_FUNC( zlarf1l , ZLARF1L )
 #define F77_zlarfg AOCL_LAPACK_FUNC( zlarfg , ZLARFG )
 #define F77_zlarfgp AOCL_LAPACK_FUNC( zlarfgp , ZLARFGP )
 #define F77_zlarft AOCL_LAPACK_FUNC( zlarft , ZLARFT )
@@ -52599,6 +53422,8 @@ extern "C" {
 #define LAPACK_EXPORT_clarcm F77_FUNC( clarcm , CLARCM )
 #define LAPACK_EXPORT_clarfb F77_FUNC( clarfb , CLARFB )
 #define LAPACK_EXPORT_clarf F77_FUNC( clarf , CLARF )
+#define LAPACK_EXPORT_clarf1f F77_FUNC( clarf1f , CLARF1F )
+#define LAPACK_EXPORT_clarf1l F77_FUNC( clarf1l , CLARF1L )
 #define LAPACK_EXPORT_clarfg F77_FUNC( clarfg , CLARFG )
 #define LAPACK_EXPORT_clarfgp F77_FUNC( clarfgp , CLARFGP )
 #define LAPACK_EXPORT_clarft F77_FUNC( clarft , CLARFT )
@@ -53024,6 +53849,8 @@ extern "C" {
 #define LAPACK_EXPORT_dlar2v F77_FUNC( dlar2v , DLAR2V )
 #define LAPACK_EXPORT_dlarfb F77_FUNC( dlarfb , DLARFB )
 #define LAPACK_EXPORT_dlarf F77_FUNC( dlarf , DLARF )
+#define LAPACK_EXPORT_dlarf1f F77_FUNC( dlarf1f , DLARF1F )
+#define LAPACK_EXPORT_dlarf1l F77_FUNC( dlarf1l , DLARF1L )
 #define LAPACK_EXPORT_dlarfg F77_FUNC( dlarfg , DLARFG )
 #define LAPACK_EXPORT_dlarfgp F77_FUNC( dlarfgp , DLARFGP )
 #define LAPACK_EXPORT_dlarft F77_FUNC( dlarft , DLARFT )
@@ -53540,6 +54367,7 @@ extern "C" {
 #define LAPACK_EXPORT_slarfb F77_FUNC( slarfb , SLARFB )
 #define LAPACK_EXPORT_slarf F77_FUNC( slarf , SLARF )
 #define LAPACK_EXPORT_slarf1f F77_FUNC( slarf1f , SLARF1F )
+#define LAPACK_EXPORT_slarf1l F77_FUNC( slarf1l , SLARF1L )
 #define LAPACK_EXPORT_slarfg F77_FUNC( slarfg , SLARFG )
 #define LAPACK_EXPORT_slarfgp F77_FUNC( slarfgp , SLARFGP )
 #define LAPACK_EXPORT_slarft F77_FUNC( slarft , SLARFT )
@@ -54111,6 +54939,8 @@ extern "C" {
 #define LAPACK_EXPORT_zlarcm F77_FUNC( zlarcm , ZLARCM )
 #define LAPACK_EXPORT_zlarfb F77_FUNC( zlarfb , ZLARFB )
 #define LAPACK_EXPORT_zlarf F77_FUNC( zlarf , ZLARF )
+#define LAPACK_EXPORT_zlarf1f F77_FUNC( zlarf1f , ZLARF1F )
+#define LAPACK_EXPORT_zlarf1l F77_FUNC( zlarf1l , ZLARF1L )
 #define LAPACK_EXPORT_zlarfg F77_FUNC( zlarfg , ZLARFG )
 #define LAPACK_EXPORT_zlarfgp F77_FUNC( zlarfgp , ZLARFGP )
 #define LAPACK_EXPORT_zlarft F77_FUNC( zlarft , ZLARFT )
@@ -54786,6 +55616,8 @@ void LAPACK_EXPORT_clar2v(aocl_int_t* n, scomplex* x, scomplex* y, scomplex* z, 
 void LAPACK_EXPORT_clarcm(aocl_int_t* m, aocl_int_t* n, float* a, aocl_int_t* lda, scomplex* b, aocl_int_t* ldb, scomplex* c, aocl_int_t* ldc, float* rwork);
 void LAPACK_EXPORT_clarfb(char* side, char* trans, char* direct, char* storev, aocl_int_t* m, aocl_int_t* n, aocl_int_t* k, scomplex* v, aocl_int_t* ldv, scomplex* t, aocl_int_t* ldt, scomplex* c, aocl_int_t* ldc, scomplex* work, aocl_int_t* ldwork);
 void LAPACK_EXPORT_clarf(char* side, aocl_int_t* m, aocl_int_t* n, scomplex* v, aocl_int_t* incv, scomplex* tau, scomplex* c, aocl_int_t* ldc, scomplex* work);
+void LAPACK_EXPORT_clarf1f(char* side, aocl_int_t* m, aocl_int_t* n, scomplex* v, aocl_int_t* incv, scomplex* tau, scomplex* c, aocl_int_t* ldc, scomplex* work);
+void LAPACK_EXPORT_clarf1l(char* side, aocl_int_t* m, aocl_int_t* n, scomplex* v, aocl_int_t* incv, scomplex* tau, scomplex* c, aocl_int_t* ldc, scomplex* work);
 void LAPACK_EXPORT_clarfg(aocl_int_t* n, scomplex* alpha, scomplex* x, aocl_int_t* incx, scomplex* tau);
 void LAPACK_EXPORT_clarfgp(aocl_int_t* n, scomplex* alpha, scomplex* x, aocl_int_t* incx, scomplex* tau);
 void LAPACK_EXPORT_clarft(char* direct, char* storev, aocl_int_t* n, aocl_int_t* k, scomplex* v, aocl_int_t* ldv, scomplex* tau, scomplex* t, aocl_int_t* ldt);
@@ -55187,6 +56019,8 @@ void LAPACK_EXPORT_dlar1v(aocl_int_t* n, aocl_int_t* b1, aocl_int_t* bn, double*
 void LAPACK_EXPORT_dlar2v(aocl_int_t* n, double* x, double* y, double* z, aocl_int_t* incx, double* c, double* s, aocl_int_t* incc);
 void LAPACK_EXPORT_dlarfb(char* side, char* trans, char* direct, char* storev, aocl_int_t* m, aocl_int_t* n, aocl_int_t* k, double* v, aocl_int_t* ldv, double* t, aocl_int_t* ldt, double* c, aocl_int_t* ldc, double* work, aocl_int_t* ldwork);
 void LAPACK_EXPORT_dlarf(char* side, aocl_int_t* m, aocl_int_t* n, double* v, aocl_int_t* incv, double* tau, double* c, aocl_int_t* ldc, double* work);
+void LAPACK_EXPORT_dlarf1f(char* side, aocl_int_t* m, aocl_int_t* n, double* v, aocl_int_t* incv, double* tau, double* c, aocl_int_t* ldc, double* work);
+void LAPACK_EXPORT_dlarf1l(char* side, aocl_int_t* m, aocl_int_t* n, double* v, aocl_int_t* incv, double* tau, double* c, aocl_int_t* ldc, double* work);
 void LAPACK_EXPORT_dlarfg(aocl_int_t* n, double* alpha, double* x, aocl_int_t* incx, double* tau);
 void LAPACK_EXPORT_dlarfgp(aocl_int_t* n, double* alpha, double* x, aocl_int_t* incx, double* tau);
 void LAPACK_EXPORT_dlarft(char* direct, char* storev, aocl_int_t* n, aocl_int_t* k, double* v, aocl_int_t* ldv, double* tau, double* t, aocl_int_t* ldt);
@@ -55677,6 +56511,7 @@ void LAPACK_EXPORT_slar2v(aocl_int_t* n, float* x, float* y, float* z, aocl_int_
 void LAPACK_EXPORT_slarfb(char* side, char* trans, char* direct, char* storev, aocl_int_t* m, aocl_int_t* n, aocl_int_t* k, float* v, aocl_int_t* ldv, float* t, aocl_int_t* ldt, float* c, aocl_int_t* ldc, float* work, aocl_int_t* ldwork);
 void LAPACK_EXPORT_slarf(char* side, aocl_int_t* m, aocl_int_t* n, float* v, aocl_int_t* incv, float* tau, float* c, aocl_int_t* ldc, float* work);
 void LAPACK_EXPORT_slarf1f(char* side, aocl_int_t* m, aocl_int_t* n, float* v, aocl_int_t* incv, float* tau, float* c, aocl_int_t* ldc, float* work);
+void LAPACK_EXPORT_slarf1l(char* side, aocl_int_t* m, aocl_int_t* n, float* v, aocl_int_t* incv, float* tau, float* c, aocl_int_t* ldc, float* work);
 void LAPACK_EXPORT_slarfg(aocl_int_t* n, float* alpha, float* x, aocl_int_t* incx, float* tau);
 void LAPACK_EXPORT_slarfgp(aocl_int_t* n, float* alpha, float* x, aocl_int_t* incx, float* tau);
 void LAPACK_EXPORT_slarft(char* direct, char* storev, aocl_int_t* n, aocl_int_t* k, float* v, aocl_int_t* ldv, float* tau, float* t, aocl_int_t* ldt);
@@ -56217,6 +57052,8 @@ void LAPACK_EXPORT_zlar2v(aocl_int_t* n, dcomplex* x, dcomplex* y, dcomplex* z, 
 void LAPACK_EXPORT_zlarcm(aocl_int_t* m, aocl_int_t* n, double* a, aocl_int_t* lda, dcomplex* b, aocl_int_t* ldb, dcomplex* c, aocl_int_t* ldc, double* rwork);
 void LAPACK_EXPORT_zlarfb(char* side, char* trans, char* direct, char* storev, aocl_int_t* m, aocl_int_t* n, aocl_int_t* k, dcomplex* v, aocl_int_t* ldv, dcomplex* t, aocl_int_t* ldt, dcomplex* c, aocl_int_t* ldc, dcomplex* work, aocl_int_t* ldwork);
 void LAPACK_EXPORT_zlarf(char* side, aocl_int_t* m, aocl_int_t* n, dcomplex* v, aocl_int_t* incv, dcomplex* tau, dcomplex* c, aocl_int_t* ldc, dcomplex* work);
+void LAPACK_EXPORT_zlarf1f(char* side, aocl_int_t* m, aocl_int_t* n, dcomplex* v, aocl_int_t* incv, dcomplex* tau, dcomplex* c, aocl_int_t* ldc, dcomplex* work);
+void LAPACK_EXPORT_zlarf1l(char* side, aocl_int_t* m, aocl_int_t* n, dcomplex* v, aocl_int_t* incv, dcomplex* tau, dcomplex* c, aocl_int_t* ldc, dcomplex* work);
 void LAPACK_EXPORT_zlarfg(aocl_int_t* n, dcomplex* alpha, dcomplex* x, aocl_int_t* incx, dcomplex* tau);
 void LAPACK_EXPORT_zlarfgp(aocl_int_t* n, dcomplex* alpha, dcomplex* x, aocl_int_t* incx, dcomplex* tau);
 void LAPACK_EXPORT_zlarft(char* direct, char* storev, aocl_int_t* n, aocl_int_t* k, dcomplex* v, aocl_int_t* ldv, dcomplex* tau, dcomplex* t, aocl_int_t* ldt);
@@ -56510,32 +57347,21 @@ extern "C" {
 #define _AOCLDTLCF_H_
 
 
-#define AOCL_DTL_TRACE_ENABLE 0
+#ifndef LF_AOCL_DTL_TRACE_ENABLE
+#define LF_AOCL_DTL_TRACE_ENABLE 0
+#endif
 
 
 #define AOCL_DTL_DUMP_ENABLE 0
 
 
-#define AOCL_DTL_LOG_ENABLE 0
+#ifndef LF_AOCL_DTL_LOG_ENABLE
+#define LF_AOCL_DTL_LOG_ENABLE 0
+#endif
 
 
 
 #define AOCL_DTL_TRACE_LEVEL AOCL_DTL_LEVEL_TRACE_5
-
-// A workaround for autotools and cmake to work together. To be removed on complete migration to
-// cmake and defauilt values of AOCL_DTL_LOG_ENABLE and AOCL_DTL_TRACE_ENABLE to be set to 1. In
-// order to fully allow enabling and disbling of logs and trace from cmake commandline
-#if AOCL_DTL_LOG_ENABLE
-#define LF_AOCL_DTL_LOG_ENABLE 1
-#else
-#define LF_AOCL_DTL_LOG_ENABLE 0
-#endif
-
-#if AOCL_DTL_TRACE_ENABLE
-#define LF_AOCL_DTL_TRACE_ENABLE 1
-#else
-#define LF_AOCL_DTL_TRACE_ENABLE 0
-#endif
 
 
 #define AOCL_DTL_LEVEL_ALL (14)
@@ -57828,6 +58654,14 @@ extern void CLARFB_(char* side, char* trans, char* direct, char* storev, aocl_in
 extern void CLARF(char* side, aocl_int_t* m, aocl_int_t* n, scomplex* v, aocl_int_t* incv, scomplex* tau, scomplex* c, aocl_int_t* ldc, scomplex* work);
 extern void clarf(char* side, aocl_int_t* m, aocl_int_t* n, scomplex* v, aocl_int_t* incv, scomplex* tau, scomplex* c, aocl_int_t* ldc, scomplex* work);
 extern void CLARF_(char* side, aocl_int_t* m, aocl_int_t* n, scomplex* v, aocl_int_t* incv, scomplex* tau, scomplex* c, aocl_int_t* ldc, scomplex* work);
+
+extern void CLARF1F(char* side, aocl_int_t* m, aocl_int_t* n, scomplex* v, aocl_int_t* incv, scomplex* tau, scomplex* c, aocl_int_t* ldc, scomplex* work);
+extern void clarf1f(char* side, aocl_int_t* m, aocl_int_t* n, scomplex* v, aocl_int_t* incv, scomplex* tau, scomplex* c, aocl_int_t* ldc, scomplex* work);
+extern void CLARF1F_(char* side, aocl_int_t* m, aocl_int_t* n, scomplex* v, aocl_int_t* incv, scomplex* tau, scomplex* c, aocl_int_t* ldc, scomplex* work);
+
+extern void CLARF1L(char* side, aocl_int_t* m, aocl_int_t* n, scomplex* v, aocl_int_t* incv, scomplex* tau, scomplex* c, aocl_int_t* ldc, scomplex* work);
+extern void clarf1l(char* side, aocl_int_t* m, aocl_int_t* n, scomplex* v, aocl_int_t* incv, scomplex* tau, scomplex* c, aocl_int_t* ldc, scomplex* work);
+extern void CLARF1L_(char* side, aocl_int_t* m, aocl_int_t* n, scomplex* v, aocl_int_t* incv, scomplex* tau, scomplex* c, aocl_int_t* ldc, scomplex* work);
 
 extern void CLARFG(aocl_int_t* n, scomplex* alpha, scomplex* x, aocl_int_t* incx, scomplex* tau);
 extern void clarfg(aocl_int_t* n, scomplex* alpha, scomplex* x, aocl_int_t* incx, scomplex* tau);
@@ -59392,6 +60226,14 @@ extern void DLARFB_(char* side, char* trans, char* direct, char* storev, aocl_in
 extern void DLARF(char* side, aocl_int_t* m, aocl_int_t* n, double* v, aocl_int_t* incv, double* tau, double* c, aocl_int_t* ldc, double* work);
 extern void dlarf(char* side, aocl_int_t* m, aocl_int_t* n, double* v, aocl_int_t* incv, double* tau, double* c, aocl_int_t* ldc, double* work);
 extern void DLARF_(char* side, aocl_int_t* m, aocl_int_t* n, double* v, aocl_int_t* incv, double* tau, double* c, aocl_int_t* ldc, double* work);
+
+extern void DLARF1F(char* side, aocl_int_t* m, aocl_int_t* n, double* v, aocl_int_t* incv, double* tau, double* c, aocl_int_t* ldc, double* work);
+extern void dlarf1f(char* side, aocl_int_t* m, aocl_int_t* n, double* v, aocl_int_t* incv, double* tau, double* c, aocl_int_t* ldc, double* work);
+extern void DLARF1F_(char* side, aocl_int_t* m, aocl_int_t* n, double* v, aocl_int_t* incv, double* tau, double* c, aocl_int_t* ldc, double* work);
+
+extern void DLARF1L(char* side, aocl_int_t* m, aocl_int_t* n, double* v, aocl_int_t* incv, double* tau, double* c, aocl_int_t* ldc, double* work);
+extern void dlarf1l(char* side, aocl_int_t* m, aocl_int_t* n, double* v, aocl_int_t* incv, double* tau, double* c, aocl_int_t* ldc, double* work);
+extern void DLARF1L_(char* side, aocl_int_t* m, aocl_int_t* n, double* v, aocl_int_t* incv, double* tau, double* c, aocl_int_t* ldc, double* work);
 
 extern void DLARFG(aocl_int_t* n, double* alpha, double* x, aocl_int_t* incx, double* tau);
 extern void dlarfg(aocl_int_t* n, double* alpha, double* x, aocl_int_t* incx, double* tau);
@@ -61308,6 +62150,14 @@ extern void SLARFB_(char* side, char* trans, char* direct, char* storev, aocl_in
 extern void SLARF(char* side, aocl_int_t* m, aocl_int_t* n, float* v, aocl_int_t* incv, float* tau, float* c, aocl_int_t* ldc, float* work);
 extern void slarf(char* side, aocl_int_t* m, aocl_int_t* n, float* v, aocl_int_t* incv, float* tau, float* c, aocl_int_t* ldc, float* work);
 extern void SLARF_(char* side, aocl_int_t* m, aocl_int_t* n, float* v, aocl_int_t* incv, float* tau, float* c, aocl_int_t* ldc, float* work);
+
+extern void SLARF1F(char* side, aocl_int_t* m, aocl_int_t* n, float* v, aocl_int_t* incv, float* tau, float* c, aocl_int_t* ldc, float* work);
+extern void slarf1f(char* side, aocl_int_t* m, aocl_int_t* n, float* v, aocl_int_t* incv, float* tau, float* c, aocl_int_t* ldc, float* work);
+extern void SLARF1F_(char* side, aocl_int_t* m, aocl_int_t* n, float* v, aocl_int_t* incv, float* tau, float* c, aocl_int_t* ldc, float* work);
+
+extern void SLARF1L(char* side, aocl_int_t* m, aocl_int_t* n, float* v, aocl_int_t* incv, float* tau, float* c, aocl_int_t* ldc, float* work);
+extern void slarf1l(char* side, aocl_int_t* m, aocl_int_t* n, float* v, aocl_int_t* incv, float* tau, float* c, aocl_int_t* ldc, float* work);
+extern void SLARF1L_(char* side, aocl_int_t* m, aocl_int_t* n, float* v, aocl_int_t* incv, float* tau, float* c, aocl_int_t* ldc, float* work);
 
 extern void SLARFG(aocl_int_t* n, float* alpha, float* x, aocl_int_t* incx, float* tau);
 extern void slarfg(aocl_int_t* n, float* alpha, float* x, aocl_int_t* incx, float* tau);
@@ -63416,6 +64266,14 @@ extern void ZLARFB_(char* side, char* trans, char* direct, char* storev, aocl_in
 extern void ZLARF(char* side, aocl_int_t* m, aocl_int_t* n, dcomplex* v, aocl_int_t* incv, dcomplex* tau, dcomplex* c, aocl_int_t* ldc, dcomplex* work);
 extern void zlarf(char* side, aocl_int_t* m, aocl_int_t* n, dcomplex* v, aocl_int_t* incv, dcomplex* tau, dcomplex* c, aocl_int_t* ldc, dcomplex* work);
 extern void ZLARF_(char* side, aocl_int_t* m, aocl_int_t* n, dcomplex* v, aocl_int_t* incv, dcomplex* tau, dcomplex* c, aocl_int_t* ldc, dcomplex* work);
+
+extern void ZLARF1F(char* side, aocl_int_t* m, aocl_int_t* n, dcomplex* v, aocl_int_t* incv, dcomplex* tau, dcomplex* c, aocl_int_t* ldc, dcomplex* work);
+extern void zlarf1f(char* side, aocl_int_t* m, aocl_int_t* n, dcomplex* v, aocl_int_t* incv, dcomplex* tau, dcomplex* c, aocl_int_t* ldc, dcomplex* work);
+extern void ZLARF1F_(char* side, aocl_int_t* m, aocl_int_t* n, dcomplex* v, aocl_int_t* incv, dcomplex* tau, dcomplex* c, aocl_int_t* ldc, dcomplex* work);
+
+extern void ZLARF1L(char* side, aocl_int_t* m, aocl_int_t* n, dcomplex* v, aocl_int_t* incv, dcomplex* tau, dcomplex* c, aocl_int_t* ldc, dcomplex* work);
+extern void zlarf1l(char* side, aocl_int_t* m, aocl_int_t* n, dcomplex* v, aocl_int_t* incv, dcomplex* tau, dcomplex* c, aocl_int_t* ldc, dcomplex* work);
+extern void ZLARF1L_(char* side, aocl_int_t* m, aocl_int_t* n, dcomplex* v, aocl_int_t* incv, dcomplex* tau, dcomplex* c, aocl_int_t* ldc, dcomplex* work);
 
 extern void ZLARFG(aocl_int_t* n, dcomplex* alpha, dcomplex* x, aocl_int_t* incx, dcomplex* tau);
 extern void zlarfg(aocl_int_t* n, dcomplex* alpha, dcomplex* x, aocl_int_t* incx, dcomplex* tau);

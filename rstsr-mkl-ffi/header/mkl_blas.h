@@ -23,6 +23,16 @@
 
 #include "mkl_types.h"
 
+#define MKL_GEMMT_DEPRECATION_MSG "'{s,d,c,z}gemmt' will be removed in the oneMKL 2029.0 release. Use '{s,d,c,z}gemmtr' instead."
+
+#if defined(__GNUC__)
+#define MKL_GEMMT_DEPRECATED __attribute__((deprecated(MKL_GEMMT_DEPRECATION_MSG)))
+#elif defined(_MSC_VER)
+#define MKL_GEMMT_DEPRECATED __declspec(deprecated(MKL_GEMMT_DEPRECATION_MSG))
+#else
+#define MKL_GEMMT_DEPRECATED
+#endif
+
 #ifdef __cplusplus
 #if __cplusplus > 199711L
 #define NOTHROW noexcept
@@ -335,9 +345,12 @@ void SGEMM_BATCH_STRIDED(const char *transa, const char *transb, const MKL_INT *
                  const float *b, const MKL_INT *ldb, const MKL_INT *strideb,
                  const float *beta, float *c, const MKL_INT *ldc, const MKL_INT *stridec,
                  const MKL_INT *batch_size) NOTHROW;
-void SGEMMT(const char *uplo, const char *transa, const char *transb, const MKL_INT *n, const MKL_INT *k,
-            const float *alpha, const float *a, const MKL_INT *lda, const float *b, const MKL_INT *ldb,
-            const float *beta, float *c, const MKL_INT *ldc) NOTHROW;
+MKL_GEMMT_DEPRECATED void SGEMMT(const char *uplo, const char *transa, const char *transb, const MKL_INT *n, const MKL_INT *k,
+                                 const float *alpha, const float *a, const MKL_INT *lda, const float *b, const MKL_INT *ldb,
+                                 const float *beta, float *c, const MKL_INT *ldc) NOTHROW;
+void SGEMMTR(const char *uplo, const char *transa, const char *transb, const MKL_INT *n, const MKL_INT *k,
+             const float *alpha, const float *a, const MKL_INT *lda, const float *b, const MKL_INT *ldb,
+             const float *beta, float *c, const MKL_INT *ldc) NOTHROW;
 void SSYMM(const char *side, const char *uplo, const MKL_INT *m, const MKL_INT *n,
            const float *alpha, const float *a, const MKL_INT *lda, const float *b, const MKL_INT *ldb,
            const float *beta, float *c, const MKL_INT *ldc) NOTHROW;
@@ -403,10 +416,14 @@ void CGEMM3M_BATCH_STRIDED(const char *transa, const char *transb, const MKL_INT
                  const MKL_Complex8 *b, const MKL_INT *ldb, const MKL_INT *strideb,
                  const MKL_Complex8 *beta, MKL_Complex8 *c, const MKL_INT *ldc, const MKL_INT *stridec,
                  const MKL_INT *batch_size) NOTHROW;
-void CGEMMT(const char *uplo, const char *transa, const char *transb, const MKL_INT *n, const MKL_INT *k,
-            const MKL_Complex8 *alpha, const MKL_Complex8 *a, const MKL_INT *lda,
-            const MKL_Complex8 *b, const MKL_INT *ldb,
-            const MKL_Complex8 *beta, MKL_Complex8 *c, const MKL_INT *ldc) NOTHROW;
+MKL_GEMMT_DEPRECATED void CGEMMT(const char *uplo, const char *transa, const char *transb, const MKL_INT *n, const MKL_INT *k,
+                                 const MKL_Complex8 *alpha, const MKL_Complex8 *a, const MKL_INT *lda,
+                                 const MKL_Complex8 *b, const MKL_INT *ldb,
+                                 const MKL_Complex8 *beta, MKL_Complex8 *c, const MKL_INT *ldc) NOTHROW;
+void CGEMMTR(const char *uplo, const char *transa, const char *transb, const MKL_INT *n, const MKL_INT *k,
+             const MKL_Complex8 *alpha, const MKL_Complex8 *a, const MKL_INT *lda,
+             const MKL_Complex8 *b, const MKL_INT *ldb,
+             const MKL_Complex8 *beta, MKL_Complex8 *c, const MKL_INT *ldc) NOTHROW;
 void CTRSM_BATCH(const char *side_array, const char *uplo_array, const char *transa_array, const char *diag_array,
                  const MKL_INT *m_array, const MKL_INT *n_array, const MKL_Complex8 *alpha_array, const MKL_Complex8 **a_array,
                  const MKL_INT *lda_array, MKL_Complex8 **b_array, const MKL_INT *ldb, const MKL_INT *group_count, const MKL_INT *group_size) NOTHROW;
@@ -475,9 +492,12 @@ void DGEMM_BATCH_STRIDED(const char *transa, const char *transb, const MKL_INT *
                  const double *beta, double *c, const MKL_INT *ldc, const MKL_INT *stridec,
                  const MKL_INT *batch_size) NOTHROW;
 
-void DGEMMT(const char *uplo, const char *transa, const char *transb, const MKL_INT *n, const MKL_INT *k,
-            const double *alpha, const double *a, const MKL_INT *lda, const double *b, const MKL_INT *ldb,
-            const double *beta, double *c, const MKL_INT *ldc) NOTHROW;
+MKL_GEMMT_DEPRECATED void DGEMMT(const char *uplo, const char *transa, const char *transb, const MKL_INT *n, const MKL_INT *k,
+                                 const double *alpha, const double *a, const MKL_INT *lda, const double *b, const MKL_INT *ldb,
+                                 const double *beta, double *c, const MKL_INT *ldc) NOTHROW;
+void DGEMMTR(const char *uplo, const char *transa, const char *transb, const MKL_INT *n, const MKL_INT *k,
+             const double *alpha, const double *a, const MKL_INT *lda, const double *b, const MKL_INT *ldb,
+             const double *beta, double *c, const MKL_INT *ldc) NOTHROW;
 
 void DSYMM(const char *side, const char *uplo, const MKL_INT *m, const MKL_INT *n,
            const double *alpha, const double *a, const MKL_INT *lda, const double *b, const MKL_INT *ldb,
@@ -544,10 +564,14 @@ void ZGEMM3M_BATCH_STRIDED(const char *transa, const char *transb, const MKL_INT
                  const MKL_Complex16 *b, const MKL_INT *ldb, const MKL_INT *strideb,
                  const MKL_Complex16 *beta, MKL_Complex16 *c, const MKL_INT *ldc, const MKL_INT *stridec,
                  const MKL_INT *batch_size) NOTHROW;    
-void ZGEMMT(const char *uplo, const char *transa, const char *transb, const MKL_INT *n, const MKL_INT *k,
-            const MKL_Complex16 *alpha, const MKL_Complex16 *a, const MKL_INT *lda,
-            const MKL_Complex16 *b, const MKL_INT *ldb, const MKL_Complex16 *beta,
-            MKL_Complex16 *c, const MKL_INT *ldc) NOTHROW;
+MKL_GEMMT_DEPRECATED void ZGEMMT(const char *uplo, const char *transa, const char *transb, const MKL_INT *n, const MKL_INT *k,
+                                 const MKL_Complex16 *alpha, const MKL_Complex16 *a, const MKL_INT *lda,
+                                 const MKL_Complex16 *b, const MKL_INT *ldb, const MKL_Complex16 *beta,
+                                 MKL_Complex16 *c, const MKL_INT *ldc) NOTHROW;
+void ZGEMMTR(const char *uplo, const char *transa, const char *transb, const MKL_INT *n, const MKL_INT *k,
+             const MKL_Complex16 *alpha, const MKL_Complex16 *a, const MKL_INT *lda,
+             const MKL_Complex16 *b, const MKL_INT *ldb, const MKL_Complex16 *beta,
+             MKL_Complex16 *c, const MKL_INT *ldc) NOTHROW;
 void ZHEMM(const char *side, const char *uplo, const MKL_INT *m, const MKL_INT *n,
            const MKL_Complex16 *alpha, const MKL_Complex16 *a, const MKL_INT *lda,
            const MKL_Complex16 *b, const MKL_INT *ldb, const MKL_Complex16 *beta,
@@ -996,9 +1020,12 @@ void sgemm_batch_strided(const char *transa, const char *transb, const MKL_INT *
                  const float *beta, float *c, const MKL_INT *ldc, const MKL_INT *stridec,
                  const MKL_INT *batch_size) NOTHROW;
 
-void sgemmt(const char *uplo, const char *transa, const char *transb, const MKL_INT *n, const MKL_INT *k,
-            const float *alpha, const float *a, const MKL_INT *lda, const float *b, const MKL_INT *ldb,
-            const float *beta, float *c, const MKL_INT *ldc) NOTHROW;
+MKL_GEMMT_DEPRECATED void sgemmt(const char *uplo, const char *transa, const char *transb, const MKL_INT *n, const MKL_INT *k,
+                                 const float *alpha, const float *a, const MKL_INT *lda, const float *b, const MKL_INT *ldb,
+                                 const float *beta, float *c, const MKL_INT *ldc) NOTHROW;
+void sgemmtr(const char *uplo, const char *transa, const char *transb, const MKL_INT *n, const MKL_INT *k,
+             const float *alpha, const float *a, const MKL_INT *lda, const float *b, const MKL_INT *ldb,
+             const float *beta, float *c, const MKL_INT *ldc) NOTHROW;
 void ssymm(const char *side, const char *uplo, const MKL_INT *m, const MKL_INT *n,
            const float *alpha, const float *a, const MKL_INT *lda, const float *b, const MKL_INT *ldb,
            const float *beta, float *c, const MKL_INT *ldc) NOTHROW;
@@ -1064,10 +1091,14 @@ void cgemm3m_batch_strided(const char *transa, const char *transb, const MKL_INT
                  const MKL_Complex8 *b, const MKL_INT *ldb, const MKL_INT *strideb,
                  const MKL_Complex8 *beta, MKL_Complex8 *c, const MKL_INT *ldc, const MKL_INT *stridec,
                  const MKL_INT *batch_size) NOTHROW;    
-void cgemmt(const char *uplo, const char *transa, const char *transb, const MKL_INT *n, const MKL_INT *k,
-            const MKL_Complex8 *alpha, const MKL_Complex8 *a, const MKL_INT *lda,
-            const MKL_Complex8 *b, const MKL_INT *ldb, const MKL_Complex8 *beta,
-            MKL_Complex8 *c, const MKL_INT *ldc) NOTHROW;
+MKL_GEMMT_DEPRECATED void cgemmt(const char *uplo, const char *transa, const char *transb, const MKL_INT *n, const MKL_INT *k,
+                                 const MKL_Complex8 *alpha, const MKL_Complex8 *a, const MKL_INT *lda,
+                                 const MKL_Complex8 *b, const MKL_INT *ldb, const MKL_Complex8 *beta,
+                                 MKL_Complex8 *c, const MKL_INT *ldc) NOTHROW;
+void cgemmtr(const char *uplo, const char *transa, const char *transb, const MKL_INT *n, const MKL_INT *k,
+             const MKL_Complex8 *alpha, const MKL_Complex8 *a, const MKL_INT *lda,
+             const MKL_Complex8 *b, const MKL_INT *ldb, const MKL_Complex8 *beta,
+             MKL_Complex8 *c, const MKL_INT *ldc) NOTHROW;
 void chemm(const char *side, const char *uplo, const MKL_INT *m, const MKL_INT *n,
            const MKL_Complex8 *alpha, const MKL_Complex8 *a, const MKL_INT *lda,
            const MKL_Complex8 *b, const MKL_INT *ldb, const MKL_Complex8 *beta,
@@ -1133,9 +1164,12 @@ void dgemm_batch_strided(const char *transa, const char *transb, const MKL_INT *
                  const double *b, const MKL_INT *ldb, const MKL_INT *strideb,
                  const double *beta, double *c, const MKL_INT *ldc, const MKL_INT *stridec,
                  const MKL_INT *batch_size) NOTHROW;
-void dgemmt(const char *uplo, const char *transa, const char *transb, const MKL_INT *n, const MKL_INT *k,
-            const double *alpha, const double *a, const MKL_INT *lda, const double *b, const MKL_INT *ldb,
-            const double *beta, double *c, const MKL_INT *ldc) NOTHROW;
+MKL_GEMMT_DEPRECATED void dgemmt(const char *uplo, const char *transa, const char *transb, const MKL_INT *n, const MKL_INT *k,
+                                 const double *alpha, const double *a, const MKL_INT *lda, const double *b, const MKL_INT *ldb,
+                                 const double *beta, double *c, const MKL_INT *ldc) NOTHROW;
+void dgemmtr(const char *uplo, const char *transa, const char *transb, const MKL_INT *n, const MKL_INT *k,
+             const double *alpha, const double *a, const MKL_INT *lda, const double *b, const MKL_INT *ldb,
+             const double *beta, double *c, const MKL_INT *ldc) NOTHROW;
 void dsymm(const char *side, const char *uplo, const MKL_INT *m, const MKL_INT *n,
            const double *alpha, const double *a, const MKL_INT *lda, const double *b, const MKL_INT *ldb,
            const double *beta, double *c, const MKL_INT *ldc) NOTHROW;
@@ -1200,10 +1234,14 @@ void zgemm3m_batch_strided(const char *transa, const char *transb, const MKL_INT
                  const MKL_Complex16 *b, const MKL_INT *ldb, const MKL_INT *strideb,
                  const MKL_Complex16 *beta, MKL_Complex16 *c, const MKL_INT *ldc, const MKL_INT *stridec,
                  const MKL_INT *batch_size) NOTHROW;
-void zgemmt(const char *uplo, const char *transa, const char *transb, const MKL_INT *n, const MKL_INT *k,
-            const MKL_Complex16 *alpha, const MKL_Complex16 *a, const MKL_INT *lda,
-            const MKL_Complex16 *b, const MKL_INT *ldb, const MKL_Complex16 *beta,
-            MKL_Complex16 *c, const MKL_INT *ldc) NOTHROW;
+MKL_GEMMT_DEPRECATED void zgemmt(const char *uplo, const char *transa, const char *transb, const MKL_INT *n, const MKL_INT *k,
+                                 const MKL_Complex16 *alpha, const MKL_Complex16 *a, const MKL_INT *lda,
+                                 const MKL_Complex16 *b, const MKL_INT *ldb, const MKL_Complex16 *beta,
+                                 MKL_Complex16 *c, const MKL_INT *ldc) NOTHROW;
+void zgemmtr(const char *uplo, const char *transa, const char *transb, const MKL_INT *n, const MKL_INT *k,
+             const MKL_Complex16 *alpha, const MKL_Complex16 *a, const MKL_INT *lda,
+             const MKL_Complex16 *b, const MKL_INT *ldb, const MKL_Complex16 *beta,
+             MKL_Complex16 *c, const MKL_INT *ldc) NOTHROW;
 void zhemm(const char *side, const char *uplo, const MKL_INT *m, const MKL_INT *n,
            const MKL_Complex16 *alpha, const MKL_Complex16 *a, const MKL_INT *lda,
            const MKL_Complex16 *b, const MKL_INT *ldb, const MKL_Complex16 *beta,
@@ -1717,6 +1755,9 @@ void ZDGMM_BATCH_STRIDED(const char *side, const MKL_INT *m, const MKL_INT *n,
 #ifdef __cplusplus
 }
 #endif /* __cplusplus */
+
+#undef MKL_GEMMT_DEPRECATED
+#undef MKL_GEMMT_DEPRECATION_MSG
 
 #include "mkl_blas_64.h"
 

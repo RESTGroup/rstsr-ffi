@@ -162,12 +162,12 @@ MKL_DEPRECATED void MKL_ZCSRADD(const char *transa,  const MKL_INT *job,  const 
         SPARSE_LAYOUT_COLUMN_MAJOR = 102        /* Fortran-style */
     } sparse_layout_t;
 
-    /* verbose mode; if verbose mode activated, handle should collect and report profiling / optimization info */
+    /* verbose mode; deprecated and unsupported */
     typedef enum
     {
         SPARSE_VERBOSE_OFF      = 70,
-        SPARSE_VERBOSE_BASIC    = 71,           /* output contains high-level information about optimization algorithms, issues, etc. */
-        SPARSE_VERBOSE_EXTENDED = 72            /* provide detailed output information */
+        SPARSE_VERBOSE_BASIC    = 71,
+        SPARSE_VERBOSE_EXTENDED = 72
     } verbose_mode_t;
 
     /* memory optimization hints from user: describe how much memory could be used on optimization stage */
@@ -1400,10 +1400,10 @@ MKL_DEPRECATED void MKL_ZCSRADD(const char *transa,  const MKL_INT *job,  const 
 /****************************** Verbose mode routine *************************************/
 /*****************************************************************************************/
 
-    /* allow to switch on/off verbose mode */
-    sparse_status_t mkl_sparse_set_verbose_mode ( verbose_mode_t verbose ); /* unsupported currently */
+    /* Deprecated and unsupported: use the mkl_verbose() routine / MKL_VERBOSE env var instead */
+    MKL_DEPRECATED sparse_status_t mkl_sparse_set_verbose_mode ( verbose_mode_t verbose ); /* unsupported currently */
 
-    sparse_status_t mkl_sparse_set_verbose_mode_64 ( verbose_mode_t verbose ); /* unsupported currently */
+    MKL_DEPRECATED sparse_status_t mkl_sparse_set_verbose_mode_64 ( verbose_mode_t verbose ); /* unsupported currently */
 
 /*****************************************************************************************/
 /****************************** Optimization routines ************************************/
@@ -2152,49 +2152,49 @@ MKL_DEPRECATED void MKL_ZCSRADD(const char *transa,  const MKL_INT *job,  const 
                                       const sparse_matrix_t    A,
                                       const float              alpha,
                                       const sparse_matrix_t    B,
-                                      sparse_matrix_t          *C );
+                                      sparse_matrix_t          *p_C );
 
     sparse_status_t mkl_sparse_d_add( const sparse_operation_t operation,
                                       const sparse_matrix_t    A,
                                       const double             alpha,
                                       const sparse_matrix_t    B,
-                                      sparse_matrix_t          *C );
+                                      sparse_matrix_t          *p_C );
 
     sparse_status_t mkl_sparse_c_add( const sparse_operation_t operation,
                                       const sparse_matrix_t    A,
                                       const MKL_Complex8       alpha,
                                       const sparse_matrix_t    B,
-                                      sparse_matrix_t          *C );
+                                      sparse_matrix_t          *p_C );
 
     sparse_status_t mkl_sparse_z_add( const sparse_operation_t operation,
                                       const sparse_matrix_t    A,
                                       const MKL_Complex16      alpha,
                                       const sparse_matrix_t    B,
-                                      sparse_matrix_t          *C );
+                                      sparse_matrix_t          *p_C );
 
     sparse_status_t mkl_sparse_s_add_64( const sparse_operation_t operation,
                                          const sparse_matrix_t    A,
                                          const float              alpha,
                                          const sparse_matrix_t    B,
-                                         sparse_matrix_t          *C );
+                                         sparse_matrix_t          *p_C );
 
     sparse_status_t mkl_sparse_d_add_64( const sparse_operation_t operation,
                                          const sparse_matrix_t    A,
                                          const double             alpha,
                                          const sparse_matrix_t    B,
-                                         sparse_matrix_t          *C );
+                                         sparse_matrix_t          *p_C );
 
     sparse_status_t mkl_sparse_c_add_64( const sparse_operation_t operation,
                                          const sparse_matrix_t    A,
                                          const MKL_Complex8       alpha,
                                          const sparse_matrix_t    B,
-                                         sparse_matrix_t          *C );
+                                         sparse_matrix_t          *p_C );
 
     sparse_status_t mkl_sparse_z_add_64( const sparse_operation_t operation,
                                          const sparse_matrix_t    A,
                                          const MKL_Complex16      alpha,
                                          const sparse_matrix_t    B,
-                                         sparse_matrix_t          *C );
+                                         sparse_matrix_t          *p_C );
 
 
 
@@ -2202,12 +2202,12 @@ MKL_DEPRECATED void MKL_ZCSRADD(const char *transa,  const MKL_INT *job,  const 
     sparse_status_t mkl_sparse_spmm ( const sparse_operation_t operation,
                                       const sparse_matrix_t    A,
                                       const sparse_matrix_t    B,
-                                      sparse_matrix_t          *C );
+                                      sparse_matrix_t          *p_C );
 
     sparse_status_t mkl_sparse_spmm_64 ( const sparse_operation_t operation,
                                          const sparse_matrix_t    A,
                                          const sparse_matrix_t    B,
-                                         sparse_matrix_t          *C );
+                                         sparse_matrix_t          *p_C );
 
     /*   Computes product of sparse matrices: C = opA(A) * opB(B), result is sparse   */
     sparse_status_t mkl_sparse_sp2m ( const sparse_operation_t  transA,
@@ -2217,7 +2217,7 @@ MKL_DEPRECATED void MKL_ZCSRADD(const char *transa,  const MKL_INT *job,  const 
                                       const struct matrix_descr descrB,
                                       const sparse_matrix_t     B,
                                       const sparse_request_t    request,
-                                      sparse_matrix_t           *C );
+                                      sparse_matrix_t           *p_C );
 
     sparse_status_t mkl_sparse_sp2m_64 ( const sparse_operation_t  transA,
                                          const struct matrix_descr descrA,
@@ -2226,31 +2226,31 @@ MKL_DEPRECATED void MKL_ZCSRADD(const char *transa,  const MKL_INT *job,  const 
                                          const struct matrix_descr descrB,
                                          const sparse_matrix_t     B,
                                          const sparse_request_t    request,
-                                         sparse_matrix_t           *C );
+                                         sparse_matrix_t           *p_C );
 
 
     /*   Computes product of sparse matrices: C = op(A) * (op(A))^{T for real or H for complex}, result is sparse   */
     sparse_status_t mkl_sparse_syrk ( const sparse_operation_t operation,
                                       const sparse_matrix_t    A,
-                                      sparse_matrix_t          *C );
+                                      sparse_matrix_t          *p_C );
 
     sparse_status_t mkl_sparse_syrk_64 ( const sparse_operation_t operation,
                                          const sparse_matrix_t    A,
-                                         sparse_matrix_t          *C );
+                                         sparse_matrix_t          *p_C );
 
     /*   Computes product of sparse matrices: C = op(A) * B * (op(A))^{T for real or H for complex}, result is sparse   */
     sparse_status_t mkl_sparse_sypr ( const sparse_operation_t  transA,
                                       const sparse_matrix_t     A,
                                       const sparse_matrix_t     B,
                                       const struct matrix_descr descrB,
-                                      sparse_matrix_t           *C,
+                                      sparse_matrix_t           *p_C,
                                       const sparse_request_t    request );
 
     sparse_status_t mkl_sparse_sypr_64 ( const sparse_operation_t  transA,
                                          const sparse_matrix_t     A,
                                          const sparse_matrix_t     B,
                                          const struct matrix_descr descrB,
-                                         sparse_matrix_t           *C,
+                                         sparse_matrix_t           *p_C,
                                          const sparse_request_t    request );
 
 

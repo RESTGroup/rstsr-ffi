@@ -96,6 +96,12 @@
 #endif
 
 #if 0
+#define BLIS_ENABLE_AOCL_ALLOC
+#else
+#define BLIS_DISABLE_AOCL_ALLOC
+#endif
+
+#if 0
 #define BLIS_ENABLE_MEM_TRACING
 #else
 #define BLIS_DISABLE_MEM_TRACING
@@ -629,7 +635,7 @@
 // linking by external applications. BLIS annotates all function prototypes that
 // are meant to be "public" with BLIS_EXPORT_BLIS (with BLIS_EXPORT_BLAS playing
 // a similar role for BLAS compatibility routines). Which symbols are exported
-// is controlled by the default symbol visibility, as specifed by the gcc option
+// is controlled by the default symbol visibility, as specified by the gcc option
 // -fvisibility=[default|hidden]. The default for this option is 'default', or,
 // "public", which, if allowed to stand, causes all symbols in BLIS to be
 // linkable from the outside. But when compiling with -fvisibility=hidden, all
@@ -1253,7 +1259,7 @@ typedef enum
 {
 	BLIS_ADDV_KER  = 0,
 	BLIS_AMAXV_KER,
-    BLIS_AMINV_KER,
+	BLIS_AMINV_KER,
 	BLIS_AXPBYV_KER,
 	BLIS_AXPYV_KER,
 	BLIS_COPYV_KER,
@@ -1325,6 +1331,7 @@ typedef enum
 	BLIS_PACKM_30XK_KER = 30,
 	BLIS_PACKM_31XK_KER = 31,
 	BLIS_PACKM_32XK_KER = 32,
+	BLIS_PACKM_48XK_KER = 48,
 
 	BLIS_UNPACKM_0XK_KER  = 0,
 	BLIS_UNPACKM_1XK_KER  = 1,
@@ -1361,7 +1368,7 @@ typedef enum
 
 } l1mkr_t;
 
-#define BLIS_NUM_PACKM_KERS   33
+#define BLIS_NUM_PACKM_KERS   49
 #define BLIS_NUM_UNPACKM_KERS 32
 
 
@@ -1616,6 +1623,22 @@ typedef enum
 	BLIS_NUM_ARCHS
 
 } arch_t;
+
+// -- ISA capability tier type --
+
+// Coarse SIMD capability tiers used for x86 Zen-family kernel dispatch.
+// Ordered by capability (higher = strictly more capable) so callers may
+// compare with < / > if desired. Mapping from arch_t to a tier is
+// centralized in bli_arch_isa_tier() (see bli_arch.h); do NOT scatter
+// raw arch_t comparisons across kernel files.
+
+typedef enum
+{
+	BLIS_ISA_TIER_GENERIC = 0,  // reference path (no Zen SIMD kernel)
+	BLIS_ISA_TIER_AVX2,         // AVX2 + FMA3 (zen, zen2, zen3)
+	BLIS_ISA_TIER_AVX512        // AVX-512     (zen4, zen5, zen6, ...)
+
+} isa_tier_t;
 
 typedef enum
 {
@@ -3264,6 +3287,25 @@ BLIS_EXPORT_BLAS void cblas_dgemm_compute(enum CBLAS_ORDER Order,
                  const double* A, f77_int lda, const double* B, f77_int ldb,
                  double beta, double* C, f77_int ldc);
 
+
+
+BLIS_EXPORT_BLAS void cblas_simatcopy(enum CBLAS_ORDER Order, enum CBLAS_TRANSPOSE Trans,
+                 f77_int rows, f77_int cols, float alpha, float* a, f77_int lda, f77_int ldb);
+BLIS_EXPORT_BLAS void cblas_dimatcopy(enum CBLAS_ORDER Order, enum CBLAS_TRANSPOSE Trans,
+                 f77_int rows, f77_int cols, double alpha, double* a, f77_int lda, f77_int ldb);
+BLIS_EXPORT_BLAS void cblas_cimatcopy(enum CBLAS_ORDER Order, enum CBLAS_TRANSPOSE Trans,
+                 f77_int rows, f77_int cols, const void* alpha, void* a, f77_int lda, f77_int ldb);
+BLIS_EXPORT_BLAS void cblas_zimatcopy(enum CBLAS_ORDER Order, enum CBLAS_TRANSPOSE Trans,
+                 f77_int rows, f77_int cols, const void* alpha, void* a, f77_int lda, f77_int ldb);
+
+BLIS_EXPORT_BLAS void cblas_somatcopy(enum CBLAS_ORDER Order, enum CBLAS_TRANSPOSE Trans,
+                 f77_int rows, f77_int cols, float alpha, const float* a, f77_int lda, float* b, f77_int ldb);
+BLIS_EXPORT_BLAS void cblas_domatcopy(enum CBLAS_ORDER Order, enum CBLAS_TRANSPOSE Trans,
+                 f77_int rows, f77_int cols, double alpha, const double* a, f77_int lda, double* b, f77_int ldb);
+BLIS_EXPORT_BLAS void cblas_comatcopy(enum CBLAS_ORDER Order, enum CBLAS_TRANSPOSE Trans,
+                 f77_int rows, f77_int cols, const void* alpha, const void* a, f77_int lda, void* b, f77_int ldb);
+BLIS_EXPORT_BLAS void cblas_zomatcopy(enum CBLAS_ORDER Order, enum CBLAS_TRANSPOSE Trans,
+                 f77_int rows, f77_int cols, const void* alpha, const void* a, f77_int lda, void* b, f77_int ldb);
 
 #ifdef __cplusplus
 }

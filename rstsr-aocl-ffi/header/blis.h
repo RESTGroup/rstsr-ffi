@@ -99,6 +99,12 @@ extern "C" {
 #endif
 
 #if 0
+#define BLIS_ENABLE_AOCL_ALLOC
+#else
+#define BLIS_DISABLE_AOCL_ALLOC
+#endif
+
+#if 0
 #define BLIS_ENABLE_MEM_TRACING
 #else
 #define BLIS_DISABLE_MEM_TRACING
@@ -632,7 +638,7 @@ extern "C" {
 // linking by external applications. BLIS annotates all function prototypes that
 // are meant to be "public" with BLIS_EXPORT_BLIS (with BLIS_EXPORT_BLAS playing
 // a similar role for BLAS compatibility routines). Which symbols are exported
-// is controlled by the default symbol visibility, as specifed by the gcc option
+// is controlled by the default symbol visibility, as specified by the gcc option
 // -fvisibility=[default|hidden]. The default for this option is 'default', or,
 // "public", which, if allowed to stand, causes all symbols in BLIS to be
 // linkable from the outside. But when compiling with -fvisibility=hidden, all
@@ -1256,7 +1262,7 @@ typedef enum
 {
 	BLIS_ADDV_KER  = 0,
 	BLIS_AMAXV_KER,
-    BLIS_AMINV_KER,
+	BLIS_AMINV_KER,
 	BLIS_AXPBYV_KER,
 	BLIS_AXPYV_KER,
 	BLIS_COPYV_KER,
@@ -1328,6 +1334,7 @@ typedef enum
 	BLIS_PACKM_30XK_KER = 30,
 	BLIS_PACKM_31XK_KER = 31,
 	BLIS_PACKM_32XK_KER = 32,
+	BLIS_PACKM_48XK_KER = 48,
 
 	BLIS_UNPACKM_0XK_KER  = 0,
 	BLIS_UNPACKM_1XK_KER  = 1,
@@ -1364,7 +1371,7 @@ typedef enum
 
 } l1mkr_t;
 
-#define BLIS_NUM_PACKM_KERS   33
+#define BLIS_NUM_PACKM_KERS   49
 #define BLIS_NUM_UNPACKM_KERS 32
 
 
@@ -1619,6 +1626,22 @@ typedef enum
 	BLIS_NUM_ARCHS
 
 } arch_t;
+
+// -- ISA capability tier type --
+
+// Coarse SIMD capability tiers used for x86 Zen-family kernel dispatch.
+// Ordered by capability (higher = strictly more capable) so callers may
+// compare with < / > if desired. Mapping from arch_t to a tier is
+// centralized in bli_arch_isa_tier() (see bli_arch.h); do NOT scatter
+// raw arch_t comparisons across kernel files.
+
+typedef enum
+{
+	BLIS_ISA_TIER_GENERIC = 0,  // reference path (no Zen SIMD kernel)
+	BLIS_ISA_TIER_AVX2,         // AVX2 + FMA3 (zen, zen2, zen3)
+	BLIS_ISA_TIER_AVX512        // AVX-512     (zen4, zen5, zen6, ...)
+
+} isa_tier_t;
 
 typedef enum
 {
@@ -12312,7 +12335,7 @@ BLIS_INLINE void bli_zscal2ris_mxn
 #ifndef BLIS_COPYS_H
 #define BLIS_COPYS_H
 
-// copys
+// copies
 
 // Notes:
 // - The first char encodes the type of x.
@@ -22306,7 +22329,7 @@ CNTX_INIT_PROTS( generic )
     if ( PASTECH2( THRESH_GEMM_, ch, _TINY_ZEN5_AVX2 )( transa, transb, m, n, k, is_parallel ) ) \
       LOOKUP_AVX2_UKR( ch, stor_id, ukr_support, gemmtiny_ukr_info ) \
     else if ( PASTECH2( THRESH_GEMM_, ch, _TINY_ZEN5_AVX512 )( stor_id, transa, transb, m, n, k, is_parallel ) ) \
-      LOOKUP_AVX512_UKR( ch, stor_id, ukr_support, gemmtiny_ukr_info ) \
+      LOOKUP_ZEN5_UKR( ch, stor_id, ukr_support, gemmtiny_ukr_info ) \
     break;
 
 #endif
@@ -22447,7 +22470,7 @@ CNTX_INIT_PROTS( generic )
     if ( PASTECH2( THRESH_GEMM_, ch, _TINY_ZEN6_AVX2 )( transa, transb, m, n, k, is_parallel ) ) \
       LOOKUP_AVX2_UKR( ch, stor_id, ukr_support, gemmtiny_ukr_info ) \
     else if ( PASTECH2( THRESH_GEMM_, ch, _TINY_ZEN6_AVX512 )( stor_id, transa, transb, m, n, k, is_parallel ) ) \
-      LOOKUP_AVX512_UKR( ch, stor_id, ukr_support, gemmtiny_ukr_info ) \
+      LOOKUP_ZEN5_UKR( ch, stor_id, ukr_support, gemmtiny_ukr_info )  \
     break;
 
 #endif
@@ -22504,8 +22527,8 @@ CNTX_INIT_PROTS( generic )
 // begin bli_family_zen6.h
 
 
-#ifndef BLI_FAMILY_ZEN6_H
-#define BLI_FAMILY_ZEN6_H
+#ifndef BLIS_FAMILY_ZEN6_H
+#define BLIS_FAMILY_ZEN6_H
 
 #define BLIS_FAMILY_TO_ARCH_VALUE BLIS_ARCH_ZEN6
 
@@ -22645,7 +22668,7 @@ CNTX_INIT_PROTS( generic )
     if ( PASTECH2( THRESH_GEMM_, ch, _TINY_ZEN6_AVX2 )( transa, transb, m, n, k, is_parallel ) ) \
       LOOKUP_AVX2_UKR( ch, stor_id, ukr_support, gemmtiny_ukr_info ) \
     else if ( PASTECH2( THRESH_GEMM_, ch, _TINY_ZEN6_AVX512 )( stor_id, transa, transb, m, n, k, is_parallel ) ) \
-      LOOKUP_AVX512_UKR( ch, stor_id, ukr_support, gemmtiny_ukr_info ) \
+      LOOKUP_ZEN5_UKR( ch, stor_id, ukr_support, gemmtiny_ukr_info )  \
     break;
 
 #endif
@@ -22810,7 +22833,7 @@ CNTX_INIT_PROTS( generic )
     if ( PASTECH2( THRESH_GEMM_, ch, _TINY_ZEN5_AVX2 )( transa, transb, m, n, k, is_parallel ) ) \
       LOOKUP_AVX2_UKR( ch, stor_id, ukr_support, gemmtiny_ukr_info ) \
     else if ( PASTECH2( THRESH_GEMM_, ch, _TINY_ZEN5_AVX512 )( stor_id, transa, transb, m, n, k, is_parallel ) ) \
-      LOOKUP_AVX512_UKR( ch, stor_id, ukr_support, gemmtiny_ukr_info ) \
+      LOOKUP_ZEN5_UKR( ch, stor_id, ukr_support, gemmtiny_ukr_info ) \
     break;
 
 #endif
@@ -23559,12 +23582,54 @@ GEMMSUP_KER_PROT( double,   d, gemmsup_rd_haswell_asm_1x8n )
 #endif
 
 // -- AMD64 architectures --
-//#ifdef BLIS_KERNELS_ZEN6
-//#include "bli_kernels_zen6.h"
-//#endif
+#ifdef BLIS_KERNELS_ZEN6
+// begin bli_kernels_zen6.h
+
+
+// dynamic blocksizes function
+void bli_dynamic_blkszs_zen6
+    (
+      dim_t m,
+      dim_t n,
+      dim_t n_threads,
+      cntx_t* cntx,
+      num_t dt
+    );
+// end bli_kernels_zen6.h
+#endif
 #ifdef BLIS_KERNELS_ZEN5
 // begin bli_kernels_zen5.h
 
+
+// begin bli_gemm_tiny_zen5.h
+
+
+// Macro to access the appropriate static array(that contains the kernel list),
+// based on the datatype
+#define TINY_GEMM_ZEN5(ch) ch ## gemmtiny_ukr_zen5
+
+// Function macro signatures for bli_?gemmtiny_ukr_zen5_info functions
+// These are used to acquire the kernel info at framework level
+#undef  GENTFUNC
+#define GENTFUNC( ftype, ch, tfuncname ) \
+err_t PASTEMAC( ch, tfuncname ) \
+      ( \
+        stor3_t stor_id, \
+        gemmtiny_ukr_info_t *fp_info \
+      ); \
+
+GENTFUNC( scomplex, c, gemmtiny_ukr_zen5_info )
+GENTFUNC( dcomplex, z, gemmtiny_ukr_zen5_info )
+GENTFUNC(    float, s, gemmtiny_ukr_zen5_info )
+
+
+
+#define LOOKUP_ZEN5_UKR( ch, stor_id, ukr_support, gemmtiny_ukr_info ) \
+{ \
+   \
+  ukr_support = PASTEMAC(ch, gemmtiny_ukr_zen5_info)( stor_id, &gemmtiny_ukr_info ); \
+}
+// end bli_gemm_tiny_zen5.h
 
 // DCOPYV kernel
 COPYV_KER_PROT( double,   d, copyv_zen5_asm )
@@ -23579,6 +23644,52 @@ GEMMSUP_KER_PROT( double,  d, gemmsup_cv_zen5_asm_24x3m)
 GEMMSUP_KER_PROT( double,  d, gemmsup_cv_zen5_asm_24x2m)
 GEMMSUP_KER_PROT( double,  d, gemmsup_cv_zen5_asm_24x1m)
 
+
+// sgemm sup RD kernels
+GEMMSUP_KER_PROT( float, s, gemmsup_rd_zen5_asm_6x64m )
+GEMMSUP_KER_PROT( float, s, gemmsup_rd_zen5_asm_6x3m )
+GEMMSUP_KER_PROT( float, s, gemmsup_rd_zen5_asm_6x2m )
+GEMMSUP_KER_PROT( float, s, gemmsup_rd_zen5_asm_5x64 )
+GEMMSUP_KER_PROT( float, s, gemmsup_rd_zen5_asm_4x64 )
+GEMMSUP_KER_PROT( float, s, gemmsup_rd_zen5_asm_3x64 )
+GEMMSUP_KER_PROT( float, s, gemmsup_rd_zen5_asm_2x64 )
+GEMMSUP_KER_PROT( float, s, gemmsup_rd_zen5_asm_1x64 )
+GEMMSUP_KER_PROT( float, s, gemmsup_rd_zen5_asm_5x3 )
+GEMMSUP_KER_PROT( float, s, gemmsup_rd_zen5_asm_4x3 )
+GEMMSUP_KER_PROT( float, s, gemmsup_rd_zen5_asm_3x3 )
+GEMMSUP_KER_PROT( float, s, gemmsup_rd_zen5_asm_2x3 )
+GEMMSUP_KER_PROT( float, s, gemmsup_rd_zen5_asm_1x3 )
+GEMMSUP_KER_PROT( float, s, gemmsup_rd_zen5_asm_5x2 )
+GEMMSUP_KER_PROT( float, s, gemmsup_rd_zen5_asm_4x2 )
+GEMMSUP_KER_PROT( float, s, gemmsup_rd_zen5_asm_3x2 )
+GEMMSUP_KER_PROT( float, s, gemmsup_rd_zen5_asm_2x2 )
+GEMMSUP_KER_PROT( float, s, gemmsup_rd_zen5_asm_1x2 )
+GEMMSUP_KER_PROT( float, s, gemmsup_rd_zen5_asm_6x64n )
+GEMMSUP_KER_PROT( float, s, gemmsup_rd_zen5_asm_5x64n )
+GEMMSUP_KER_PROT( float, s, gemmsup_rd_zen5_asm_4x64n )
+GEMMSUP_KER_PROT( float, s, gemmsup_rd_zen5_asm_3x64n )
+GEMMSUP_KER_PROT( float, s, gemmsup_rd_zen5_asm_2x64n )
+
+//packing kernels
+PACKM_KER_PROT( float,    s, packm_zen5_asm_8xk )
+PACKM_KER_PROT( float,    s, packm_zen5_asm_48xk )
+
+// native sgemm kernel
+GEMM_UKR_PROT( float,   s, gemm_zen5_asm_8x48 )
+
+// sgemm native macro kernel
+void bli_sgemm_zen5_asm_8x48_macro_kernel
+(
+    dim_t   n,
+    dim_t   m,
+    dim_t   k,
+    float*  c,
+    float*  a,
+    float*  b,
+    dim_t   ldc,
+    float*  beta
+);
+
 // threshold functions
 bool bli_cntx_gemmsup_thresh_is_met_zen5
 (
@@ -23591,6 +23702,8 @@ bool bli_cntx_gemmsup_thresh_is_met_zen5
 // dynamic blocksizes function
 void bli_dynamic_blkszs_zen5
     (
+      dim_t m,
+      dim_t n,
       dim_t n_threads,
       cntx_t* cntx,
       num_t dt
@@ -23744,43 +23857,12 @@ DOTXF_KER_PROT( dcomplex, z, dotxf_zen4_int_8 )
 DOTXF_KER_PROT( dcomplex, z, dotxf_zen4_int_4 )
 DOTXF_KER_PROT( dcomplex, z, dotxf_zen4_int_2 )
 
-// gemv (intrinsics)
-// dgemv_n kernels for handling op(A) = 'n', i.e., transa = 'n' cases.
-GEMV_KER_PROT( double,  d, gemv_n_zen4_int_16mx8 )
-GEMV_KER_PROT( double,  d, gemv_n_zen4_int_16mx7 )
-GEMV_KER_PROT( double,  d, gemv_n_zen4_int_16mx6 )
-GEMV_KER_PROT( double,  d, gemv_n_zen4_int_16mx5 )
-GEMV_KER_PROT( double,  d, gemv_n_zen4_int_16mx4 )
-GEMV_KER_PROT( double,  d, gemv_n_zen4_int_16mx3 )
-GEMV_KER_PROT( double,  d, gemv_n_zen4_int_16mx2 )
-GEMV_KER_PROT( double,  d, gemv_n_zen4_int_16mx1 )
-
-GEMV_KER_PROT( double,  d, gemv_n_zen4_int_32x8n )
-GEMV_KER_PROT( double,  d, gemv_n_zen4_int_16x8n )
-GEMV_KER_PROT( double,  d, gemv_n_zen4_int_8x8n )
-GEMV_KER_PROT( double,  d, gemv_n_zen4_int_m_leftx8n )
-GEMV_KER_PROT( double,  d, gemv_n_zen4_int_32x4n )
-GEMV_KER_PROT( double,  d, gemv_n_zen4_int_16x4n )
-GEMV_KER_PROT( double,  d, gemv_n_zen4_int_8x4n )
-GEMV_KER_PROT( double,  d, gemv_n_zen4_int_m_leftx4n )
-GEMV_KER_PROT( double,  d, gemv_n_zen4_int_32x3n )
-GEMV_KER_PROT( double,  d, gemv_n_zen4_int_16x3n )
-GEMV_KER_PROT( double,  d, gemv_n_zen4_int_8x3n )
-GEMV_KER_PROT( double,  d, gemv_n_zen4_int_m_leftx3n )
-GEMV_KER_PROT( double,  d, gemv_n_zen4_int_32x2n )
-GEMV_KER_PROT( double,  d, gemv_n_zen4_int_16x2n )
-GEMV_KER_PROT( double,  d, gemv_n_zen4_int_8x2n )
-GEMV_KER_PROT( double,  d, gemv_n_zen4_int_m_leftx2n )
-GEMV_KER_PROT( double,  d, gemv_n_zen4_int_32x1n )
-GEMV_KER_PROT( double,  d, gemv_n_zen4_int_16x1n )
-GEMV_KER_PROT( double,  d, gemv_n_zen4_int_8x1n )
-GEMV_KER_PROT( double,  d, gemv_n_zen4_int_m_leftx1n )
 
 // dgemv_t kernels for handling op(A) = 't', i.e., transa = 't' cases.
 // export gemv kernel so that it can be directly called avoiding blis overhead.
 BLIS_EXPORT void bli_dgemv_t_zen4_int
      (
-       conj_t conja,
+       trans_t transa,
        conj_t conjx,
        dim_t m,
        dim_t n,
@@ -23796,13 +23878,24 @@ BLIS_EXPORT void bli_dgemv_t_zen4_int
        cntx_t* restrict cntx
       );
 
-GEMV_KER_PROT( double,  d, gemv_t_zen4_int_32x7m )
-GEMV_KER_PROT( double,  d, gemv_t_zen4_int_32x6m )
-GEMV_KER_PROT( double,  d, gemv_t_zen4_int_32x5m )
-GEMV_KER_PROT( double,  d, gemv_t_zen4_int_32x4m )
-GEMV_KER_PROT( double,  d, gemv_t_zen4_int_32x3m )
-GEMV_KER_PROT( double,  d, gemv_t_zen4_int_32x2m )
-GEMV_KER_PROT( double,  d, gemv_t_zen4_int_32x1m )
+void bli_dgemv_t_zen4_int_8x8
+     (
+       trans_t transa,
+       conj_t conjx,
+       dim_t m,
+       dim_t n,
+       double* restrict alpha,
+       double* restrict a,
+       inc_t rs,
+       inc_t cs,
+       double* restrict x,
+       inc_t incx,
+       double* restrict beta,
+       double* restrict y,
+       inc_t incy,
+       cntx_t* restrict cntx
+      );
+
 
 GEMMTRSM_UKR_PROT( double,   d, gemmtrsm_l_zen4_asm_16x14)
 GEMMTRSM_UKR_PROT( double,   d, gemmtrsm_u_zen4_asm_16x14)
@@ -24087,6 +24180,38 @@ err_t bli_dgemm_tiny_zen4_24x8
         double*    c, const inc_t rs_c0, const inc_t cs_c0
      );
 
+err_t bli_zgemm_tiny_zen4_12x4
+     (
+        conj_t              conja,
+        conj_t              conjb,
+        trans_t transa,
+        trans_t transb,
+        dim_t  m,
+        dim_t  n,
+        dim_t  k,
+        const dcomplex*    alpha,
+        const dcomplex*    a, const inc_t rs_a0, const inc_t cs_a0,
+        const dcomplex*    b, const inc_t rs_b0, const inc_t cs_b0,
+        const dcomplex*    beta,
+        dcomplex*    c, const inc_t rs_c0, const inc_t cs_c0
+     );
+
+err_t bli_cgemm_tiny_zen4_24x4
+     (
+        conj_t              conja,
+        conj_t              conjb,
+        trans_t transa,
+        trans_t transb,
+        dim_t  m,
+        dim_t  n,
+        dim_t  k,
+        const scomplex*    alpha,
+        const scomplex*    a, const inc_t rs_a0, const inc_t cs_a0,
+        const scomplex*    b, const inc_t rs_b0, const inc_t cs_b0,
+        const scomplex*    beta,
+        scomplex*    c, const inc_t rs_c0, const inc_t cs_c0
+     );
+
 void bli_dnorm2fv_zen4_int_unb_var1
      (
        dim_t    n,
@@ -24129,6 +24254,14 @@ bool bli_cntx_gemmsup_thresh_is_met_zen4
 		cntx_t* cntx
 	 );
 
+bool bli_gemvst_thresh_is_met_zen4
+   (
+    dim_t   m,
+    dim_t   n,
+    trans_t transa,
+    num_t   dt
+   );
+
 // dynamic blocksizes function
 void bli_dynamic_blkszs_zen4
     (
@@ -24140,19 +24273,62 @@ void bli_dynamic_blkszs_zen4
 // function for resetting zmm registers after L3 apis
 void bli_zero_zmm();
 
-void bli_dgemv_n_zen4_int_32x8_st
+void bli_sgemv_t_zen4_int
+          (
+            trans_t transa,
+            conj_t  conjx,
+            dim_t   m,
+            dim_t   n,
+            float*  alpha,
+            float*  a, inc_t rs_a, inc_t cs_a,
+            float*  x, inc_t incx,
+            float*  beta,
+            float*  y, inc_t incy,
+            cntx_t* cntx
+          );
+
+void bli_cgemv_t_zen4_int
+          (
+            trans_t transa,
+            conj_t  conjx,
+            dim_t   m,
+            dim_t   n,
+            scomplex*  alpha,
+            scomplex*  a, inc_t rs_a, inc_t cs_a,
+            scomplex*  x, inc_t incx,
+            scomplex*  beta,
+            scomplex*  y, inc_t incy,
+            cntx_t* cntx
+          );
+
+void bli_zgemv_t_zen4_int
+          (
+            trans_t transa,
+            conj_t  conjx,
+            dim_t   m,
+            dim_t   n,
+            dcomplex*  alpha,
+            dcomplex*  a, inc_t rs_a, inc_t cs_a,
+            dcomplex*  x, inc_t incx,
+            dcomplex*  beta,
+            dcomplex*  y, inc_t incy,
+            cntx_t* cntx
+          );
+
+void bli_sgemv_n_zen4_int
      (
        trans_t transa,
        conj_t  conjx,
        dim_t   m,
        dim_t   n,
-       double* alpha,
-       double* a, inc_t rs_a, inc_t cs_a,
-       double* x, inc_t incx,
-       double* beta,
-       double* y, inc_t incy,
+       float*  alpha,
+       float*  a, inc_t rs_a, inc_t cs_a,
+       float*  x, inc_t incx,
+       float*  beta,
+       float*  y, inc_t incy,
        cntx_t* cntx
      );
+
 
 void bli_dgemv_n_zen4_int
      (
@@ -24168,6 +24344,49 @@ void bli_dgemv_n_zen4_int
        cntx_t* cntx
      );
 
+void bli_cgemv_n_zen4_int
+     (
+       trans_t transa,
+       conj_t  conjx,
+       dim_t   m,
+       dim_t   n,
+       scomplex*  alpha,
+       scomplex*  a, inc_t rs_a, inc_t cs_a,
+       scomplex*  x, inc_t incx,
+       scomplex*  beta,
+       scomplex*  y, inc_t incy,
+       cntx_t* cntx
+     );
+
+void bli_zgemv_n_zen4_int
+     (
+       trans_t transa,
+       conj_t  conjx,
+       dim_t   m,
+       dim_t   n,
+       dcomplex*  alpha,
+       dcomplex*  a, inc_t rs_a, inc_t cs_a,
+       dcomplex*  x, inc_t incx,
+       dcomplex*  beta,
+       dcomplex*  y, inc_t incy,
+       cntx_t* cntx
+     );
+
+void bli_dgemv_m_zen4_int_32x1
+     (
+       trans_t transa,
+       conj_t  conjx,
+       dim_t   m,
+       dim_t   n,
+       double* alpha,
+       double* a, inc_t rs_a, inc_t cs_a,
+       double* x, inc_t incx,
+       double* beta,
+       double* y, inc_t incy,
+       cntx_t* cntx
+     );
+
+// Compatibility aliases retained for external callers (for example libflame)
 BLIS_EXPORT void bli_dgemv_n_zen4_int_40x2_st
      (
        trans_t transa,
@@ -24182,21 +24401,7 @@ BLIS_EXPORT void bli_dgemv_n_zen4_int_40x2_st
        cntx_t* cntx
      );
 
-void bli_dgemv_n_zen4_int_40x2_mt
-     (
-       trans_t transa,
-       conj_t  conjx,
-       dim_t   m,
-       dim_t   n,
-       double* alpha,
-       double* a, inc_t rs_a, inc_t cs_a,
-       double* x, inc_t incx,
-       double* beta,
-       double* y, inc_t incy,
-       cntx_t* cntx
-     );
-
-void bli_dgemv_m_zen4_int_40x8_st
+void bli_dgemv_m_zen4_int_40x8
      (
        trans_t transa,
        conj_t  conjx,
@@ -24238,19 +24443,6 @@ void bli_dgemv_m_zen4_int_40x8_mt_Ndiv
        cntx_t* cntx
      );
 
-     void bli_dgemv_m_zen4_int_40x8_mt_Mdiv_Ndiv
-     (
-       trans_t transa,
-       conj_t  conjx,
-       dim_t   m,
-       dim_t   n,
-       double* alpha,
-       double* a, inc_t rs_a, inc_t cs_a,
-       double* x, inc_t incx,
-       double* beta,
-       double* y, inc_t incy,
-       cntx_t* cntx
-     );
 // end bli_kernels_zen4.h
 #endif
 //#ifdef BLIS_KERNELS_ZEN3
@@ -24426,7 +24618,32 @@ GEMV_KER_PROT( scomplex, c,  gemv_zen_int_4x4 )
 GEMV_KER_PROT( dcomplex, z,  gemv_zen_int_4x4 )
 
 // gemv (intrinsics)
-GEMV_KER_PROT( double,  d, gemv_t_zen_int )
+void bli_dgemv_t_zen_int
+    ( 
+      trans_t transa,
+      conj_t conjx,
+      dim_t m, dim_t n,
+      double* restrict alpha,
+      double* restrict a, inc_t rs, inc_t cs,
+      double* restrict x, inc_t incx,
+      double* restrict beta,
+      double* restrict y, inc_t incy,
+      cntx_t* restrict cntx
+    );
+
+void bli_dgemv_t_zen_int_4x4
+    (
+      trans_t transa,
+      conj_t conjx,
+      dim_t m, dim_t n,
+      double* restrict alpha,
+      double* restrict a, inc_t rs, inc_t cs,
+      double* restrict x, inc_t incx,
+      double* restrict beta,
+      double* restrict y, inc_t incy,
+      cntx_t* restrict cntx
+    );
+
 GEMV_KER_PROT( double,  d, gemv_t_zen_int_16x7m )
 GEMV_KER_PROT( double,  d, gemv_t_zen_int_16x6m )
 GEMV_KER_PROT( double,  d, gemv_t_zen_int_16x5m )
@@ -24625,6 +24842,22 @@ err_t bli_dgemm_tiny_zen_6x8
         double*    c, const inc_t rs_c0, const inc_t cs_c0
      );
 
+err_t bli_zgemm_tiny_zen_3x4
+     (
+        conj_t              conja,
+        conj_t              conjb,
+        trans_t transa,
+        trans_t transb,
+        dim_t  m,
+        dim_t  n,
+        dim_t  k,
+        const dcomplex*    alpha,
+        const dcomplex*    a, const inc_t rs_a0, const inc_t cs_a0,
+        const dcomplex*    b, const inc_t rs_b0, const inc_t cs_b0,
+        const dcomplex*    beta,
+        dcomplex*    c, const inc_t rs_c0, const inc_t cs_c0
+     );
+
 err_t bli_dgemm_small
     (
       obj_t*  alpha,
@@ -24821,6 +25054,33 @@ void bli_sgemv_zen_ref
        cntx_t* restrict cntx
      );
 
+void bli_cgemv_zen_ref
+    (
+       trans_t          transa,
+       dim_t            m,
+       dim_t            b_n,
+       scomplex* restrict alpha,
+       scomplex* restrict a, inc_t inca, inc_t lda,
+       scomplex* restrict x, inc_t incx,
+       scomplex* restrict beta,
+       scomplex* restrict y, inc_t incy,
+       cntx_t* restrict cntx
+     );
+
+void bli_zgemv_zen_ref
+    (
+       trans_t          transa,
+       dim_t            m,
+       dim_t            b_n,
+       dcomplex* restrict alpha,
+       dcomplex* restrict a, inc_t inca, inc_t lda,
+       dcomplex* restrict x, inc_t incx,
+       dcomplex* restrict beta,
+       dcomplex* restrict y, inc_t incy,
+       cntx_t* restrict cntx
+     );
+
+
 void bli_dgemv_n_zen
      (
        trans_t transa,
@@ -24832,6 +25092,104 @@ void bli_dgemv_n_zen
        double* x, inc_t incx,
        double* beta,
        double* y, inc_t incy,
+       cntx_t* cntx
+     );
+
+void bli_sgemv_t_zen_int
+     (
+       trans_t transa,
+       conj_t  conjx,
+       dim_t   m,
+       dim_t   n,
+       float*  alpha,
+       float*  a, inc_t rs_a, inc_t cs_a,
+       float*  x, inc_t incx,
+       float*  beta,
+       float*  y, inc_t incy,
+       cntx_t* cntx
+     );
+
+void bli_cgemv_t_zen_int
+     (
+       trans_t transa,
+       conj_t  conjx,
+       dim_t   m,
+       dim_t   n,
+       scomplex*  alpha,
+       scomplex*  a, inc_t rs_a, inc_t cs_a,
+       scomplex*  x, inc_t incx,
+       scomplex*  beta,
+       scomplex*  y, inc_t incy,
+       cntx_t* cntx
+     );
+
+void bli_zgemv_t_zen_int
+     (
+       trans_t transa,
+       conj_t  conjx,
+       dim_t   m,
+       dim_t   n,
+       dcomplex*  alpha,
+       dcomplex*  a, inc_t rs_a, inc_t cs_a,
+       dcomplex*  x, inc_t incx,
+       dcomplex*  beta,
+       dcomplex*  y, inc_t incy,
+       cntx_t* cntx
+     );
+
+void bli_sgemv_n_zen_int
+     (
+       trans_t transa,
+       conj_t  conjx,
+       dim_t   m,
+       dim_t   n,
+       float*  alpha,
+       float*  a, inc_t rs_a, inc_t cs_a,
+       float*  x, inc_t incx,
+       float*  beta,
+       float*  y, inc_t incy,
+       cntx_t* cntx
+     );
+
+void bli_dgemv_n_zen_int
+     (
+       trans_t transa,
+       conj_t  conjx,
+       dim_t   m,
+       dim_t   n,
+       double* alpha,
+       double* a, inc_t rs_a, inc_t cs_a,
+       double* x, inc_t incx,
+       double* beta,
+       double* y, inc_t incy,
+       cntx_t* cntx
+     );
+
+void bli_cgemv_n_zen_int
+     (
+       trans_t transa,
+       conj_t  conjx,
+       dim_t   m,
+       dim_t   n,
+       scomplex*  alpha,
+       scomplex*  a, inc_t rs_a, inc_t cs_a,
+       scomplex*  x, inc_t incx,
+       scomplex*  beta,
+       scomplex*  y, inc_t incy,
+       cntx_t* cntx
+     );
+
+void bli_zgemv_n_zen_int
+     (
+       trans_t transa,
+       conj_t  conjx,
+       dim_t   m,
+       dim_t   n,
+       dcomplex*  alpha,
+       dcomplex*  a, inc_t rs_a, inc_t cs_a,
+       dcomplex*  x, inc_t incx,
+       dcomplex*  beta,
+       dcomplex*  y, inc_t incy,
        cntx_t* cntx
      );
 // end bli_kernels_zen.h
@@ -24891,7 +25249,6 @@ void bli_dgemv_n_zen
 #ifndef BLIS_KERNEL_MACRO_DEFS_H
 #define BLIS_KERNEL_MACRO_DEFS_H
 
-
 // -- Define default threading parameters --------------------------------------
 
 // -- Conventional (large code path) values --
@@ -24948,10 +25305,38 @@ void bli_dgemv_n_zen
 #ifdef BLIS_DISABLE_MEMKIND
   #undef BLIS_ENABLE_MEMKIND
 #endif
+// Likewise honor an explicit BLIS_DISABLE_AOCL_ALLOC (e.g. a compile-line -D) as
+// an override of a config-header BLIS_ENABLE_AOCL_ALLOC, mirroring memkind above.
+// Both overrides run before the mutual-exclusion check and the BLIS_MALLOC_*
+// selection below, so -DBLIS_DISABLE_AOCL_ALLOC cleanly forces the malloc/free
+// backend even when bli_config.h enabled the allocator.
+#ifdef BLIS_DISABLE_AOCL_ALLOC
+  #undef BLIS_ENABLE_AOCL_ALLOC
+#endif
+// memkind and the AOCL allocator pick different BLIS_MALLOC_* backends and would
+// split allocations if both are on -- allow at most one.  configure and CMake
+// resolve this gracefully (an enabled aocl allocator takes precedence and
+// libmemkind is disabled with a warning, never failing the build), so this is
+// only a last-resort backstop for hand-defined macros that bypass the build
+// system.
+#if defined(BLIS_ENABLE_MEMKIND) && defined(BLIS_ENABLE_AOCL_ALLOC)
+  #error "BLIS_ENABLE_MEMKIND and BLIS_ENABLE_AOCL_ALLOC are mutually exclusive; enable at most one (configure with --without-memkind or --disable-aocl-alloc)."
+#endif
 #ifdef BLIS_ENABLE_MEMKIND
 #include <hbwmalloc.h> // skipped
 #endif
-
+#ifdef BLIS_ENABLE_AOCL_ALLOC
+#include <stddef.h> // skipped
+// Match the hidden visibility of the definitions in aocl_allocator.h so the
+// declaration and definition agree in every build (incl. -fvisibility=default).
+#if defined(__GNUC__) || defined(__clang__)
+extern void *aocl_malloc(size_t size) __attribute__((visibility("hidden")));
+extern void  aocl_free(void *ptr)     __attribute__((visibility("hidden")));
+#else
+extern void *aocl_malloc(size_t size);
+extern void  aocl_free(void *ptr);
+#endif
+#endif
 // Memory allocation functions. These macros define the three types of
 // malloc()-style functions, and their free() counterparts: one for each
 // type of memory to be allocated.
@@ -24971,6 +25356,8 @@ void bli_dgemv_n_zen
   // instead of malloc().
   #ifdef  BLIS_ENABLE_MEMKIND
   #define BLIS_MALLOC_POOL               hbw_malloc
+  #elif defined(BLIS_ENABLE_AOCL_ALLOC)
+  #define BLIS_MALLOC_POOL               aocl_malloc
   #else
   #define BLIS_MALLOC_POOL               malloc
   #endif
@@ -24982,6 +25369,8 @@ void bli_dgemv_n_zen
   // instead of free().
   #ifdef  BLIS_ENABLE_MEMKIND
   #define BLIS_FREE_POOL                 hbw_free
+  #elif defined(BLIS_ENABLE_AOCL_ALLOC)
+  #define BLIS_FREE_POOL                 aocl_free
   #else
   #define BLIS_FREE_POOL                 free
   #endif
@@ -24990,21 +25379,37 @@ void bli_dgemv_n_zen
 // This allocation function is called to allocate memory for internally-
 // used objects and structures, such as control tree nodes.
 #ifndef BLIS_MALLOC_INTL
+#ifdef BLIS_ENABLE_AOCL_ALLOC
+#define BLIS_MALLOC_INTL                 aocl_malloc
+#else
 #define BLIS_MALLOC_INTL                 malloc
+#endif
 #endif
 
 #ifndef BLIS_FREE_INTL
+#ifdef BLIS_ENABLE_AOCL_ALLOC
+#define BLIS_FREE_INTL                   aocl_free
+#else
 #define BLIS_FREE_INTL                   free
+#endif
 #endif
 
 // This allocation function is called to allocate memory for objects
 // created by user-level API functions, such as bli_obj_create().
 #ifndef BLIS_MALLOC_USER
+#ifdef BLIS_ENABLE_AOCL_ALLOC
+#define BLIS_MALLOC_USER                 aocl_malloc
+#else
 #define BLIS_MALLOC_USER                 malloc
+#endif
 #endif
 
 #ifndef BLIS_FREE_USER
+#ifdef BLIS_ENABLE_AOCL_ALLOC
+#define BLIS_FREE_USER                   aocl_free
+#else
 #define BLIS_FREE_USER                   free
+#endif
 #endif
 
 // -- Other system-related definitions -----------------------------------------
@@ -28890,6 +29295,36 @@ BLIS_EXPORT_BLIS model_t bli_init_model_query_id( void );
 
 BLIS_EXPORT_BLIS char*  bli_arch_string( arch_t id );
 BLIS_EXPORT_BLIS char*  bli_model_string( model_t id );
+
+// Map a resolved arch_t to a coarse ISA capability tier for kernel dispatch.
+//
+// IMPORTANT: this is the single source of truth for "which SIMD tier does
+// this Zen arch belong to". When a new Zen arch is added to arch_t, add its
+// one case here -- do NOT reintroduce raw arch_id comparisons in kernel
+// files. A switch (rather than a range test on the enum's numeric values)
+// is used deliberately: the arch_t comment warns that values may be
+// added/inserted OR rearranged, so an unrecognized/future arch falls
+// through to BLIS_ISA_TIER_GENERIC (correct-but-unoptimized) instead of
+// being silently misrouted to the wrong kernel.
+BLIS_INLINE isa_tier_t bli_arch_isa_tier( arch_t arch_id )
+{
+	switch ( arch_id )
+	{
+		case BLIS_ARCH_ZEN6:
+		case BLIS_ARCH_ZEN5:
+		case BLIS_ARCH_ZEN4:
+			return BLIS_ISA_TIER_AVX512;
+
+		case BLIS_ARCH_ZEN3:
+		case BLIS_ARCH_ZEN2:
+		case BLIS_ARCH_ZEN:
+			return BLIS_ISA_TIER_AVX2;
+
+		// Intel / ARM / Power / GENERIC / ERROR -> reference path.
+		default:
+			return BLIS_ISA_TIER_GENERIC;
+	}
+}
 
 #if defined(BLIS_IS_BUILDING_LIBRARY) || defined(BLIS_CONFIGURETIME_CPUID)
 
@@ -36073,8 +36508,10 @@ typedef void (*PASTECH3(ch,opname,_ker,tsuf)) \
      );
 
 // INSERT_GENTDEF( gemv )
-// Currently only generating the function type for double datatype.
-GENTDEF( double, d, gemv, _ft_conja )
+GENTDEF( float,    s, gemv, _ft_conja )
+GENTDEF( double,   d, gemv, _ft_conja )
+GENTDEF( scomplex, c, gemv, _ft_conja )
+GENTDEF( dcomplex, z, gemv, _ft_conja )
 
 
 #undef  GENTDEF
@@ -36095,8 +36532,10 @@ typedef void (*PASTECH3(ch,opname,_ker,tsuf)) \
      );
 
 // INSERT_GENTDEF( gemv )
-// Currently only generating the function type for double datatype.
-GENTDEF( double, d, gemv, _ft_transa )
+GENTDEF( float,    s, gemv, _ft_transa )
+GENTDEF( double,   d, gemv, _ft_transa )
+GENTDEF( scomplex, c, gemv, _ft_transa )
+GENTDEF( dcomplex, z, gemv, _ft_transa )
 // end bli_l2_ft_ker.h
 
 // Prototype object APIs (expert and non-expert).
@@ -46233,3165 +46672,13 @@ extern BLIS_TLS_TYPE dim_t tls_aoclprogress_last_update;
 #ifndef BLIS_ADDON_H
 #define BLIS_ADDON_H
 
-#if 1
+#if 0
 #define BLIS_ENABLE_ADDONS
 #else
 #define BLIS_DISABLE_ADDONS
 #endif
 
 // Enabled addons
-// begin aocl_gemm.h
-
-
-#ifndef BLIS_ADDON_LPGEMM
-#define BLIS_ADDON_LPGEMM
-
-// begin aocl_gemm_post_ops.h
-
-
-#ifndef AOCL_GEMM_POST_OPS_H
-#define AOCL_GEMM_POST_OPS_H
-
-#define AOCL_MAX_POST_OPS 8
-#define AOCL_MAX_PRE_OPS 1
-
-typedef enum
-{
-	RELU = 0,
-	PRELU = 1,
-	GELU_TANH = 2,
-	GELU_ERF = 3,
-	CLIP = 4,
-	SWISH = 5,
-	TANH = 6,
-	SIGMOID = 7,
-} AOCL_ELT_ALGO_TYPE;
-
-typedef enum
-{
-	SUM = 1,
-	ELTWISE = 2,
-	BIAS = 3,
-	SCALE = 4,
-	MATRIX_ADD = 5,
-	MATRIX_MUL = 6,
-} AOCL_POST_OP_TYPE;
-
-typedef enum
-{
-	AOCL_GEMM_F32 = 0,
-	AOCL_GEMM_BF16 = 1,
-	AOCL_GEMM_INT8 = 2,
-	AOCL_GEMM_UINT8 = 3,
-	AOCL_GEMM_INT4 = 4,
-	AOCL_GEMM_INT32 = 5,
-	NULLTYPE = 6,
-} AOCL_PARAMS_STORAGE_TYPES;
-
-typedef struct
-{
-	void* alpha;
-	void* beta;
-	AOCL_ELT_ALGO_TYPE algo_type;
-} aocl_eltwise_algo;
-
-typedef struct
-{
-	bool is_power_of_2;
-	void* scale_factor;
-	void* buff;
-	void* zero_point;
-	dim_t scale_factor_len;
-	dim_t zero_point_len;
-	AOCL_PARAMS_STORAGE_TYPES zp_stor_type;
-	AOCL_PARAMS_STORAGE_TYPES sf_stor_type;
-} aocl_post_op_sum; // Also use for scale.
-
-typedef struct
-{
-	bool is_power_of_2;
-	void* scale_factor;
-	dim_t scale_factor_len;
-	aocl_eltwise_algo algo;
-} aocl_post_op_eltwise;
-
-typedef struct
-{
-	void* bias;
-	AOCL_PARAMS_STORAGE_TYPES stor_type;
-} aocl_post_op_bias;
-
-typedef struct
-{
-	void* matrix;
-	void* scale_factor;
-	dim_t scale_factor_len;
-	dim_t ldm;
-	AOCL_PARAMS_STORAGE_TYPES stor_type;
-} aocl_post_op_matrix_add;
-
-typedef struct
-{
-	void* matrix;
-	void* scale_factor;
-	dim_t scale_factor_len;
-	dim_t ldm;
-	AOCL_PARAMS_STORAGE_TYPES stor_type;
-} aocl_post_op_matrix_mul;
-
-typedef struct
-{
-	void* zero_point;
-	//len should be one which is one or n i.e., one zp
-	//per tensor or one zp per channel respectively
-	dim_t zero_point_len;
-	AOCL_PARAMS_STORAGE_TYPES zero_point_type;
-} aocl_pre_op_zp;
-
-typedef struct
-{
-	void* scale_factor;
-	//len should be one which is one or n i.e., one sf
-	//per tensor or one sf per channel respectively
-	dim_t scale_factor_len;
-	AOCL_PARAMS_STORAGE_TYPES scale_factor_type;
-} aocl_pre_op_sf;
-
-typedef struct
-{
-	aocl_pre_op_zp *b_zp;
-	aocl_pre_op_sf *b_scl;
-	dim_t seq_length;
-	dim_t group_size;
-} aocl_pre_op;
-
-typedef struct
-{
-	dim_t group_size;
-	dim_t seq_length;
-	aocl_pre_op_sf *a_scl;
-	aocl_pre_op_sf *b_scl;
-	aocl_pre_op_zp *a_zp;
-	aocl_pre_op_zp *b_zp;
-} aocl_group_post_op;
-
-typedef struct
-{
-	dim_t group_size;
-} AOCL_SYMM_STAT_QUANT;
-
-typedef struct
-{
-	aocl_post_op_sum* sum; // Multiple scale/sum allowed.
-	aocl_post_op_eltwise* eltwise; // Multiple eltwise allowed.
-	aocl_post_op_bias* bias;
-	aocl_post_op_matrix_add* matrix_add;
-	aocl_post_op_matrix_mul* matrix_mul;
-
-	// eg: seq_length = 2
-	dim_t seq_length;
-
-	// eg: seq_vector[0] = BIAS, seq_vector[1] = ELTWISE means bias followed
-	// by eltwise(relu, if AOCL_ELT_ALGO_TYPE = 1).
-	AOCL_POST_OP_TYPE* seq_vector;
-
-	//Pass pre-op structure also through post-ops
-	aocl_pre_op  *pre_ops;
-
-	aocl_group_post_op *post_op_grp;
-	// To keep track of eltwise operations.
-	dim_t num_eltwise;
-
-} aocl_post_op;
-
-#endif //AOCL_GEMM_POST_OPS_H
-// end aocl_gemm_post_ops.h
-// begin aocl_gemm_interface_apis.h
-
-
-#ifndef AOCL_GEMM_INTERFACE_H
-#define AOCL_GEMM_INTERFACE_H
-
-// begin lpgemm_types.h
-
-
-#ifndef LPGEMM_TYPES_H
-#define LPGEMM_TYPES_H
-
-typedef enum
-{
-	LPGEMM_INT8  = 0,
-	LPGEMM_INT16 = 1,
-	LPGEMM_INT32 = 2
-} AOCL_ARRAY_TYPE;
-
-// Enum to denote the storage data type (output matrix).
-// It is expected that the enum entries are in ascending order of
-// storage data type size.
-typedef enum
-{
-	S8 = 0,
-	U8 = 1,
-	S16 = 2,
-	U16 = 3,
-	BF16 = 4,
-	S32 = 5,
-	U32 = 6,
-	F32 = 7,
-	S64 = 8,
-	U64 = 9,
-	F64 = 10,
-	NONE = 11 // when we want to use default case.
-} AOCL_STORAGE_TYPE;
-
-// Enum name template:A_mat_type ## B_mat_type ## Accumulate_type ## C_mat_type.
-typedef enum
-{
-	U8S8S16OS16 = 0,	 // uint8_t - A, int8_t - B, int16_t - C
-	U8S8S32OS32 = 1,	 // uint8_t - A, int8_t - B, int32_t - C
-	F32F32F32OF32 = 2,	 // float - A, float - B, float - C
-	BF16BF16F32OF32 = 3, // bf16 - A, bf16 - B, float - C
-	S8S8S32OS32 = 4,	 // int8_t - A, int8_t - B, int32_t - C
-	S8S8S16OS16 = 5,	 // int8_t - A, int8_t - B, int16_t - C
-	U8S4S32OS32 = 6,		 // Only used for reordering int4_t B matrix.
-	BF16S4F32OF32 = 7,	 // Only used for reordering int4_t B matrix.
-    F32OBF16 = 8 // Only used for reordering input float matrix to bf16 reorder
-} AOCL_OPERATION_TYPE;
-#define AOCL_OPERATION_TYPE_LEN 9
-
-typedef enum
-{
-	F32_GELU_TANH = 0,
-	F32_GELU_ERF = 1,
-	F32_SOFTMAX = 2
-} AOCL_UTIL_OPERATION_TYPE;
-#define AOCL_UTIL_OPERATION_TYPE_LEN 3
-
-typedef enum
-{
-	BF16OF32 = 0,
-	F32OF32 = 1
-} AOCL_ELTWISE_OPS_OPERATION_TYPE;
-#define AOCL_ELTWISE_OPS_OPERATION_TYPE_LEN 2
-
-typedef enum
-{
-	UNPACKED = 0,
-	PACK = 1,
-	PACK_KC = 2,
-	PACK_NR = 3,
-	REORDERED = 4,
-} AOCL_MEMORY_TAG;
-
-typedef enum
-{
-	ROW_MAJOR = 0,
-	COLUMN_MAJOR = 1,
-} AOCL_STOR_TAG;
-
-typedef enum
-{
-	A_MATRIX = 0,
-	B_MATRIX = 1,
-	AWQ_B_MATRIX = 2,
-} AOCL_MATRIX_TYPE;
-
-typedef enum
-{
-	DEFAULT = 0,
-	STRIDE2,
-} AOCL_TID_DISTR_TYPE;
-
-typedef struct
-{
-	void* aligned_buffer;
-	void* origin_buffer;
-} lpgemm_mem_t;
-
-typedef struct
-{
-	dim_t length;
-	dim_t width;
-
-	dim_t elem_size;
-
-	dim_t rs;
-	dim_t cs;
-
-	AOCL_MEMORY_TAG mtag;
-	AOCL_MATRIX_TYPE mat_type;
-
-	lpgemm_mem_t storage;
-} lpgemm_obj_t;
-
-typedef struct
-{
-	dim_t MC;
-	dim_t NC;
-	dim_t KC;
-	dim_t NR;
-	dim_t MR;
-} lpgemm_block_size_t;
-
-typedef struct
-{
-	dim_t packa_rs;
-	dim_t packa_cs;
-	dim_t packb_rs;
-	dim_t packb_cs;
-} lpgemm_pack_strides_t;
-
-typedef struct
-{
-	dim_t MT;
-	dim_t NT;
-	dim_t KT;
-} lpgemm_sup_thres_t;
-
-typedef struct
-{
-	lpgemm_block_size_t blksz;
-	void_fp kern_fun_ptr;
-	void_fp packa_fun_ptr;
-	void_fp packb_mxp_fun_ptr;
-	void_fp packb_fun_ptr;
-	void_fp unpackb_fun_ptr;
-	void_fp packsclb_fun_ptr;
-	lpgemm_pack_strides_t pack_s;
-	lpgemm_sup_thres_t sup_thres;
-} lpgemm_cntx_t;
-
-typedef struct
-{
-	lpgemm_block_size_t blksz;
-	void_fp eltwise_ops_kern_fun_ptr;
-} lpgemm_eltwise_ops_cntx_t;
-
-typedef struct
-{
-	void_fp kern_fun_ptr;
-} lpgemm_util_cntx_t;
-
-typedef struct
-{
-	dim_t n_threads;
-	dim_t tid;
-	dim_t ic_ways;
-	dim_t jc_ways;
-	thrcomm_t* comm;
-} lpgemm_thrinfo_t;
-
-#endif //LPGEMM_TYPES_H
-// end lpgemm_types.h
-// begin aocl_bf16_type.h
-
-#ifndef AOCL_GEMM_HALF_PRECISION_TYPE_H
-#define AOCL_GEMM_HALF_PRECISION_TYPE_H
-
-typedef int16_t bfloat16;
-
-#endif // AOCL_GEMM_HALF_PRECISION_TYPE_H
-
-// end aocl_bf16_type.h
-
-// Returns the size of buffer in bytes required for the reordered matrix.
-#define AOCL_GEMM_GET_REORDER_BUF_SIZE(LP_SFX) \
-BLIS_EXPORT_ADDON siz_t aocl_get_reorder_buf_size_ ## LP_SFX \
-     ( \
-       const char  order, \
-       const char  trans, \
-       const char  mat_type, \
-       const dim_t k, \
-       const dim_t n \
-     ) \
-
-AOCL_GEMM_GET_REORDER_BUF_SIZE(f32f32f32of32);
-AOCL_GEMM_GET_REORDER_BUF_SIZE(u8s8s32os32);
-AOCL_GEMM_GET_REORDER_BUF_SIZE(bf16bf16f32of32);
-AOCL_GEMM_GET_REORDER_BUF_SIZE(s8s8s32os32);
-AOCL_GEMM_GET_REORDER_BUF_SIZE(u8s4s32os32);
-AOCL_GEMM_GET_REORDER_BUF_SIZE(bf16s4f32of32);
-
-// Returns the size of buffer in bytes required for the reordered matrix.
-#define AOCL_GEMM_GET_REORDER_BUF_SIZE_SYM_QUANT(LP_SFX) \
-BLIS_EXPORT_ADDON siz_t aocl_get_reorder_buf_size_ ## LP_SFX \
-     ( \
-       const char  order, \
-       const char  trans, \
-       const char  mat_type, \
-       const dim_t k, \
-       const dim_t n, \
-       AOCL_SYMM_STAT_QUANT* meta_data \
-     ) \
-
-AOCL_GEMM_GET_REORDER_BUF_SIZE_SYM_QUANT(s8s8s32os32_sym_quant);
-
-// Performs reordering of input matrix. Reordering is the process of packing
-// the entire matrix upfront, so that the benefits of packed matrix is obtained
-// without incurring the packing costs during matmul computation.
-#define AOCL_GEMM_REORDER(B_type,LP_SFX) \
-BLIS_EXPORT_ADDON void aocl_reorder_ ## LP_SFX \
-     ( \
-       const char    order, \
-       const char    trans, \
-       const char    mat_type, \
-       const B_type* input_buf_addr, \
-       B_type*       reorder_buf_addr, \
-       const dim_t   k, \
-       const dim_t   n, \
-       const dim_t   ldb \
-     ) \
-
-AOCL_GEMM_REORDER(float,f32f32f32of32);
-AOCL_GEMM_REORDER(float,f32f32f32of32_reference);
-AOCL_GEMM_REORDER(int8_t,u8s8s32os32);
-AOCL_GEMM_REORDER(bfloat16,bf16bf16f32of32);
-AOCL_GEMM_REORDER(bfloat16,bf16bf16f32of32_reference);
-AOCL_GEMM_REORDER(int8_t,s8s8s32os32);
-AOCL_GEMM_REORDER(int8_t,u8s4s32os32);
-AOCL_GEMM_REORDER(int8_t, bf16s4f32of32);
-
-#define AOCL_GEMM_REORDER_SYM_QUANT(B_type,LP_SFX) \
-BLIS_EXPORT_ADDON void aocl_reorder_ ## LP_SFX \
-     ( \
-       const char    order, \
-       const char    trans, \
-       const char    mat_type, \
-       const B_type* input_buf_addr, \
-       B_type*       reorder_buf_addr, \
-       const dim_t   k, \
-       const dim_t   n, \
-       const dim_t   ldb, \
-       AOCL_SYMM_STAT_QUANT* meta_data \
-     ) \
-
-AOCL_GEMM_REORDER_SYM_QUANT(int8_t,s8s8s32os32_sym_quant);
-
-#define AOCL_GEMM_REORDER_MXP(A_type,B_type,LP_SFX) \
-BLIS_EXPORT_ADDON void aocl_reorder_ ## LP_SFX \
-     ( \
-       const char    order, \
-       const char    trans, \
-       const char    mat_type, \
-       const A_type* input_buf_addr, \
-       B_type*       reorder_buf_addr, \
-       const dim_t   k, \
-       const dim_t   n, \
-       const dim_t   ldb \
-     ) \
-
-AOCL_GEMM_REORDER_MXP(float,bfloat16,f32obf16);
-
-#define AOCL_GEMM_UNREORDER(B_type, LP_SFX) \
-BLIS_EXPORT_ADDON void aocl_unreorder_ ## LP_SFX \
-     ( \
-       const char    order, \
-       const char    mat_type, \
-       const B_type* reorder_buf_addr, \
-       B_type*       output_buf_addr, \
-       const dim_t   k, \
-       const dim_t   n, \
-       const dim_t   ldb \
-     ) \
-
-AOCL_GEMM_UNREORDER(bfloat16, bf16bf16f32of32);
-AOCL_GEMM_UNREORDER(bfloat16, bf16bf16f32of32_reference);
-AOCL_GEMM_UNREORDER(float, f32f32f32of32_reference);
-AOCL_GEMM_UNREORDER(int8_t, s8s8s32os32_reference);
-
-#define AOCL_GEMM_MATMUL(A_type,B_type,C_type,Sum_type,LP_SFX) \
-BLIS_EXPORT_ADDON void aocl_gemm_ ## LP_SFX \
-     ( \
-       const char     order, \
-       const char     transa, \
-       const char     transb, \
-       const dim_t    m, \
-       const dim_t    n, \
-       const dim_t    k, \
-       const Sum_type alpha, \
-       const A_type*  a, \
-       const dim_t    lda, \
-       const char     mem_format_a, \
-       const B_type*  b, \
-       const dim_t    ldb, \
-       const char     mem_format_b, \
-       const Sum_type beta, \
-       C_type*        c, \
-       const dim_t    ldc, \
-       aocl_post_op*  post_op_unparsed \
-     ) \
-
-AOCL_GEMM_MATMUL(uint8_t,int8_t,int32_t,int32_t,u8s8s32os32);
-AOCL_GEMM_MATMUL(uint8_t,int8_t,int8_t,int32_t,u8s8s32os8);
-AOCL_GEMM_MATMUL(uint8_t,int8_t,bfloat16,int32_t,u8s8s32obf16);
-AOCL_GEMM_MATMUL(uint8_t,int8_t,float,int32_t,u8s8s32of32);
-AOCL_GEMM_MATMUL(uint8_t,int8_t,uint8_t,int32_t,u8s8s32ou8);
-
-AOCL_GEMM_MATMUL(int8_t,int8_t,int32_t,int32_t,s8s8s32os32);
-AOCL_GEMM_MATMUL(int8_t,int8_t,int8_t,int32_t,s8s8s32os8);
-AOCL_GEMM_MATMUL(int8_t,int8_t,bfloat16,int32_t,s8s8s32obf16);
-AOCL_GEMM_MATMUL(int8_t,int8_t,float,int32_t,s8s8s32of32);
-AOCL_GEMM_MATMUL(int8_t,int8_t,uint8_t,int32_t,s8s8s32ou8);
-
-// Symmetric static quantization GEMM API
-AOCL_GEMM_MATMUL(int8_t,int8_t,float,int32_t,s8s8s32of32_sym_quant);
-AOCL_GEMM_MATMUL(int8_t,int8_t,bfloat16,int32_t,s8s8s32obf16_sym_quant);
-
-AOCL_GEMM_MATMUL(bfloat16,bfloat16,bfloat16,float,bf16bf16f32obf16);
-AOCL_GEMM_MATMUL(bfloat16,bfloat16,float,float,bf16bf16f32of32);
-AOCL_GEMM_MATMUL(bfloat16, int8_t, float, float, bf16s4f32of32);
-AOCL_GEMM_MATMUL(bfloat16, int8_t, bfloat16, float, bf16s4f32obf16);
-
-AOCL_GEMM_MATMUL(float,float,float,float,f32f32f32of32);
-
-#define AOCL_BGEMM_MATMUL(A_type,B_type,C_type,Sum_type,LP_SFX) \
-BLIS_EXPORT_ADDON void aocl_batch_gemm_ ## LP_SFX \
-     ( \
-       const char*     order, \
-       const char*     transa, \
-       const char*     transb, \
-       const dim_t*    m, \
-       const dim_t*    n, \
-       const dim_t*    k, \
-       const Sum_type* alpha, \
-       const A_type**  a, \
-       const dim_t*    lda, \
-       const B_type**  b, \
-       const dim_t*    ldb, \
-       const Sum_type* beta, \
-       C_type**        c, \
-       const dim_t*    ldc, \
-       const dim_t     group_count, \
-       const dim_t*    group_size, \
-       const char*     mem_format_a, \
-       const char*     mem_format_b, \
-       aocl_post_op**  post_op_unparsed \
-     ) \
-
-// bf16 APIs
-AOCL_BGEMM_MATMUL(bfloat16,bfloat16,float,float,bf16bf16f32of32);
-AOCL_BGEMM_MATMUL(bfloat16,bfloat16,bfloat16,float,bf16bf16f32obf16);
-AOCL_BGEMM_MATMUL(bfloat16,int8_t,float,float,bf16s4f32of32);
-AOCL_BGEMM_MATMUL(bfloat16,int8_t,bfloat16,float,bf16s4f32obf16);
-// f32 APIs
-AOCL_BGEMM_MATMUL(float,float,float,float,f32f32f32of32);
-// u8s8 APIs
-AOCL_BGEMM_MATMUL(uint8_t,int8_t,int32_t,int32_t,u8s8s32os32);
-AOCL_BGEMM_MATMUL(uint8_t,int8_t,int8_t,int32_t,u8s8s32os8);
-AOCL_BGEMM_MATMUL(uint8_t,int8_t,float,int32_t,u8s8s32of32);
-AOCL_BGEMM_MATMUL(uint8_t,int8_t,bfloat16,int32_t,u8s8s32obf16);
-AOCL_BGEMM_MATMUL(uint8_t,int8_t,uint8_t,int32_t,u8s8s32ou8);
-// s8s8 APIs
-AOCL_BGEMM_MATMUL(int8_t,int8_t,int32_t,int32_t,s8s8s32os32);
-AOCL_BGEMM_MATMUL(int8_t,int8_t,int8_t,int32_t,s8s8s32os8);
-AOCL_BGEMM_MATMUL(int8_t,int8_t,float,int32_t,s8s8s32of32);
-AOCL_BGEMM_MATMUL(int8_t,int8_t,bfloat16,int32_t,s8s8s32obf16);
-AOCL_BGEMM_MATMUL(int8_t,int8_t,uint8_t,int32_t,s8s8s32ou8);
-
-
-
-#endif // AOCL_GEMM_INTERFACE_H
-// end aocl_gemm_interface_apis.h
-// begin aocl_util_interface_apis.h
-
-
-#ifndef AOCL_UTIL_INTERFACE_H
-#define AOCL_UTIL_INTERFACE_H
-
-// begin lpgemm_types.h
-
-
-#ifndef LPGEMM_TYPES_H
-#define LPGEMM_TYPES_H
-
-typedef enum
-{
-	LPGEMM_INT8  = 0,
-	LPGEMM_INT16 = 1,
-	LPGEMM_INT32 = 2
-} AOCL_ARRAY_TYPE;
-
-// Enum to denote the storage data type (output matrix).
-// It is expected that the enum entries are in ascending order of
-// storage data type size.
-typedef enum
-{
-	S8 = 0,
-	U8 = 1,
-	S16 = 2,
-	U16 = 3,
-	BF16 = 4,
-	S32 = 5,
-	U32 = 6,
-	F32 = 7,
-	S64 = 8,
-	U64 = 9,
-	F64 = 10,
-	NONE = 11 // when we want to use default case.
-} AOCL_STORAGE_TYPE;
-
-// Enum name template:A_mat_type ## B_mat_type ## Accumulate_type ## C_mat_type.
-typedef enum
-{
-	U8S8S16OS16 = 0,	 // uint8_t - A, int8_t - B, int16_t - C
-	U8S8S32OS32 = 1,	 // uint8_t - A, int8_t - B, int32_t - C
-	F32F32F32OF32 = 2,	 // float - A, float - B, float - C
-	BF16BF16F32OF32 = 3, // bf16 - A, bf16 - B, float - C
-	S8S8S32OS32 = 4,	 // int8_t - A, int8_t - B, int32_t - C
-	S8S8S16OS16 = 5,	 // int8_t - A, int8_t - B, int16_t - C
-	U8S4S32OS32 = 6,		 // Only used for reordering int4_t B matrix.
-	BF16S4F32OF32 = 7,	 // Only used for reordering int4_t B matrix.
-    F32OBF16 = 8 // Only used for reordering input float matrix to bf16 reorder
-} AOCL_OPERATION_TYPE;
-#define AOCL_OPERATION_TYPE_LEN 9
-
-typedef enum
-{
-	F32_GELU_TANH = 0,
-	F32_GELU_ERF = 1,
-	F32_SOFTMAX = 2
-} AOCL_UTIL_OPERATION_TYPE;
-#define AOCL_UTIL_OPERATION_TYPE_LEN 3
-
-typedef enum
-{
-	BF16OF32 = 0,
-	F32OF32 = 1
-} AOCL_ELTWISE_OPS_OPERATION_TYPE;
-#define AOCL_ELTWISE_OPS_OPERATION_TYPE_LEN 2
-
-typedef enum
-{
-	UNPACKED = 0,
-	PACK = 1,
-	PACK_KC = 2,
-	PACK_NR = 3,
-	REORDERED = 4,
-} AOCL_MEMORY_TAG;
-
-typedef enum
-{
-	ROW_MAJOR = 0,
-	COLUMN_MAJOR = 1,
-} AOCL_STOR_TAG;
-
-typedef enum
-{
-	A_MATRIX = 0,
-	B_MATRIX = 1,
-	AWQ_B_MATRIX = 2,
-} AOCL_MATRIX_TYPE;
-
-typedef enum
-{
-	DEFAULT = 0,
-	STRIDE2,
-} AOCL_TID_DISTR_TYPE;
-
-typedef struct
-{
-	void* aligned_buffer;
-	void* origin_buffer;
-} lpgemm_mem_t;
-
-typedef struct
-{
-	dim_t length;
-	dim_t width;
-
-	dim_t elem_size;
-
-	dim_t rs;
-	dim_t cs;
-
-	AOCL_MEMORY_TAG mtag;
-	AOCL_MATRIX_TYPE mat_type;
-
-	lpgemm_mem_t storage;
-} lpgemm_obj_t;
-
-typedef struct
-{
-	dim_t MC;
-	dim_t NC;
-	dim_t KC;
-	dim_t NR;
-	dim_t MR;
-} lpgemm_block_size_t;
-
-typedef struct
-{
-	dim_t packa_rs;
-	dim_t packa_cs;
-	dim_t packb_rs;
-	dim_t packb_cs;
-} lpgemm_pack_strides_t;
-
-typedef struct
-{
-	dim_t MT;
-	dim_t NT;
-	dim_t KT;
-} lpgemm_sup_thres_t;
-
-typedef struct
-{
-	lpgemm_block_size_t blksz;
-	void_fp kern_fun_ptr;
-	void_fp packa_fun_ptr;
-	void_fp packb_mxp_fun_ptr;
-	void_fp packb_fun_ptr;
-	void_fp unpackb_fun_ptr;
-	void_fp packsclb_fun_ptr;
-	lpgemm_pack_strides_t pack_s;
-	lpgemm_sup_thres_t sup_thres;
-} lpgemm_cntx_t;
-
-typedef struct
-{
-	lpgemm_block_size_t blksz;
-	void_fp eltwise_ops_kern_fun_ptr;
-} lpgemm_eltwise_ops_cntx_t;
-
-typedef struct
-{
-	void_fp kern_fun_ptr;
-} lpgemm_util_cntx_t;
-
-typedef struct
-{
-	dim_t n_threads;
-	dim_t tid;
-	dim_t ic_ways;
-	dim_t jc_ways;
-	thrcomm_t* comm;
-} lpgemm_thrinfo_t;
-
-#endif //LPGEMM_TYPES_H
-// end lpgemm_types.h
-// begin aocl_bf16_type.h
-
-#ifndef AOCL_GEMM_HALF_PRECISION_TYPE_H
-#define AOCL_GEMM_HALF_PRECISION_TYPE_H
-
-typedef int16_t bfloat16;
-
-#endif // AOCL_GEMM_HALF_PRECISION_TYPE_H
-
-// end aocl_bf16_type.h
-
-#define AOCL_UTIL_L1_OP(V_type,OP_type) \
-BLIS_EXPORT_ADDON void aocl_gemm_ ## OP_type \
-     ( \
-       const dim_t n, \
-       V_type*     x, \
-       const inc_t incx \
-     ) \
-
-AOCL_UTIL_L1_OP(float,gelu_tanh_f32);
-AOCL_UTIL_L1_OP(float,gelu_erf_f32);
-AOCL_UTIL_L1_OP(float,softmax_f32);
-
-#endif //AOCL_UTIL_INTERFACE_H
-// end aocl_util_interface_apis.h
-// begin aocl_eltwise_ops_interface_apis.h
-
-
-#ifndef AOCL_ELTWISE_OPS_INTERFACE_H
-#define AOCL_ELTWISE_OPS_INTERFACE_H
-
-// begin lpgemm_types.h
-
-
-#ifndef LPGEMM_TYPES_H
-#define LPGEMM_TYPES_H
-
-typedef enum
-{
-	LPGEMM_INT8  = 0,
-	LPGEMM_INT16 = 1,
-	LPGEMM_INT32 = 2
-} AOCL_ARRAY_TYPE;
-
-// Enum to denote the storage data type (output matrix).
-// It is expected that the enum entries are in ascending order of
-// storage data type size.
-typedef enum
-{
-	S8 = 0,
-	U8 = 1,
-	S16 = 2,
-	U16 = 3,
-	BF16 = 4,
-	S32 = 5,
-	U32 = 6,
-	F32 = 7,
-	S64 = 8,
-	U64 = 9,
-	F64 = 10,
-	NONE = 11 // when we want to use default case.
-} AOCL_STORAGE_TYPE;
-
-// Enum name template:A_mat_type ## B_mat_type ## Accumulate_type ## C_mat_type.
-typedef enum
-{
-	U8S8S16OS16 = 0,	 // uint8_t - A, int8_t - B, int16_t - C
-	U8S8S32OS32 = 1,	 // uint8_t - A, int8_t - B, int32_t - C
-	F32F32F32OF32 = 2,	 // float - A, float - B, float - C
-	BF16BF16F32OF32 = 3, // bf16 - A, bf16 - B, float - C
-	S8S8S32OS32 = 4,	 // int8_t - A, int8_t - B, int32_t - C
-	S8S8S16OS16 = 5,	 // int8_t - A, int8_t - B, int16_t - C
-	U8S4S32OS32 = 6,		 // Only used for reordering int4_t B matrix.
-	BF16S4F32OF32 = 7,	 // Only used for reordering int4_t B matrix.
-    F32OBF16 = 8 // Only used for reordering input float matrix to bf16 reorder
-} AOCL_OPERATION_TYPE;
-#define AOCL_OPERATION_TYPE_LEN 9
-
-typedef enum
-{
-	F32_GELU_TANH = 0,
-	F32_GELU_ERF = 1,
-	F32_SOFTMAX = 2
-} AOCL_UTIL_OPERATION_TYPE;
-#define AOCL_UTIL_OPERATION_TYPE_LEN 3
-
-typedef enum
-{
-	BF16OF32 = 0,
-	F32OF32 = 1
-} AOCL_ELTWISE_OPS_OPERATION_TYPE;
-#define AOCL_ELTWISE_OPS_OPERATION_TYPE_LEN 2
-
-typedef enum
-{
-	UNPACKED = 0,
-	PACK = 1,
-	PACK_KC = 2,
-	PACK_NR = 3,
-	REORDERED = 4,
-} AOCL_MEMORY_TAG;
-
-typedef enum
-{
-	ROW_MAJOR = 0,
-	COLUMN_MAJOR = 1,
-} AOCL_STOR_TAG;
-
-typedef enum
-{
-	A_MATRIX = 0,
-	B_MATRIX = 1,
-	AWQ_B_MATRIX = 2,
-} AOCL_MATRIX_TYPE;
-
-typedef enum
-{
-	DEFAULT = 0,
-	STRIDE2,
-} AOCL_TID_DISTR_TYPE;
-
-typedef struct
-{
-	void* aligned_buffer;
-	void* origin_buffer;
-} lpgemm_mem_t;
-
-typedef struct
-{
-	dim_t length;
-	dim_t width;
-
-	dim_t elem_size;
-
-	dim_t rs;
-	dim_t cs;
-
-	AOCL_MEMORY_TAG mtag;
-	AOCL_MATRIX_TYPE mat_type;
-
-	lpgemm_mem_t storage;
-} lpgemm_obj_t;
-
-typedef struct
-{
-	dim_t MC;
-	dim_t NC;
-	dim_t KC;
-	dim_t NR;
-	dim_t MR;
-} lpgemm_block_size_t;
-
-typedef struct
-{
-	dim_t packa_rs;
-	dim_t packa_cs;
-	dim_t packb_rs;
-	dim_t packb_cs;
-} lpgemm_pack_strides_t;
-
-typedef struct
-{
-	dim_t MT;
-	dim_t NT;
-	dim_t KT;
-} lpgemm_sup_thres_t;
-
-typedef struct
-{
-	lpgemm_block_size_t blksz;
-	void_fp kern_fun_ptr;
-	void_fp packa_fun_ptr;
-	void_fp packb_mxp_fun_ptr;
-	void_fp packb_fun_ptr;
-	void_fp unpackb_fun_ptr;
-	void_fp packsclb_fun_ptr;
-	lpgemm_pack_strides_t pack_s;
-	lpgemm_sup_thres_t sup_thres;
-} lpgemm_cntx_t;
-
-typedef struct
-{
-	lpgemm_block_size_t blksz;
-	void_fp eltwise_ops_kern_fun_ptr;
-} lpgemm_eltwise_ops_cntx_t;
-
-typedef struct
-{
-	void_fp kern_fun_ptr;
-} lpgemm_util_cntx_t;
-
-typedef struct
-{
-	dim_t n_threads;
-	dim_t tid;
-	dim_t ic_ways;
-	dim_t jc_ways;
-	thrcomm_t* comm;
-} lpgemm_thrinfo_t;
-
-#endif //LPGEMM_TYPES_H
-// end lpgemm_types.h
-// begin aocl_bf16_type.h
-
-#ifndef AOCL_GEMM_HALF_PRECISION_TYPE_H
-#define AOCL_GEMM_HALF_PRECISION_TYPE_H
-
-typedef int16_t bfloat16;
-
-#endif // AOCL_GEMM_HALF_PRECISION_TYPE_H
-
-// end aocl_bf16_type.h
-
-#define AOCL_UTIL_ELTWISE_OPS(A_type,B_type,LP_SFX) \
-BLIS_EXPORT_ADDON void aocl_gemm_eltwise_ops_ ## LP_SFX \
-     ( \
-       const char     order, \
-       const char     transa, \
-       const char     transb, \
-       const dim_t    m, \
-       const dim_t    n, \
-       const A_type*  a, \
-       const dim_t    lda, \
-       B_type*        b, \
-       const dim_t    ldb, \
-       aocl_post_op*  post_op_unparsed \
-     ) \
-
-AOCL_UTIL_ELTWISE_OPS(bfloat16,float,bf16of32);
-AOCL_UTIL_ELTWISE_OPS(bfloat16,bfloat16,bf16obf16);
-AOCL_UTIL_ELTWISE_OPS(float,float,f32of32);
-AOCL_UTIL_ELTWISE_OPS(float,bfloat16,f32obf16);
-AOCL_UTIL_ELTWISE_OPS(float,int32_t,f32os32);
-AOCL_UTIL_ELTWISE_OPS(float,int8_t,f32os8);
-AOCL_UTIL_ELTWISE_OPS(float,uint8_t,f32ou8);
-
-#endif // AOCL_ELTWISE_OPS_INTERFACE_H
-// end aocl_eltwise_ops_interface_apis.h
-// begin lpgemm_config.h
-
-
-#ifndef LPGEMM_CONFIG_H
-#define LPGEMM_CONFIG_H
-
-// begin lpgemm_types.h
-
-
-#ifndef LPGEMM_TYPES_H
-#define LPGEMM_TYPES_H
-
-typedef enum
-{
-	LPGEMM_INT8  = 0,
-	LPGEMM_INT16 = 1,
-	LPGEMM_INT32 = 2
-} AOCL_ARRAY_TYPE;
-
-// Enum to denote the storage data type (output matrix).
-// It is expected that the enum entries are in ascending order of
-// storage data type size.
-typedef enum
-{
-	S8 = 0,
-	U8 = 1,
-	S16 = 2,
-	U16 = 3,
-	BF16 = 4,
-	S32 = 5,
-	U32 = 6,
-	F32 = 7,
-	S64 = 8,
-	U64 = 9,
-	F64 = 10,
-	NONE = 11 // when we want to use default case.
-} AOCL_STORAGE_TYPE;
-
-// Enum name template:A_mat_type ## B_mat_type ## Accumulate_type ## C_mat_type.
-typedef enum
-{
-	U8S8S16OS16 = 0,	 // uint8_t - A, int8_t - B, int16_t - C
-	U8S8S32OS32 = 1,	 // uint8_t - A, int8_t - B, int32_t - C
-	F32F32F32OF32 = 2,	 // float - A, float - B, float - C
-	BF16BF16F32OF32 = 3, // bf16 - A, bf16 - B, float - C
-	S8S8S32OS32 = 4,	 // int8_t - A, int8_t - B, int32_t - C
-	S8S8S16OS16 = 5,	 // int8_t - A, int8_t - B, int16_t - C
-	U8S4S32OS32 = 6,		 // Only used for reordering int4_t B matrix.
-	BF16S4F32OF32 = 7,	 // Only used for reordering int4_t B matrix.
-    F32OBF16 = 8 // Only used for reordering input float matrix to bf16 reorder
-} AOCL_OPERATION_TYPE;
-#define AOCL_OPERATION_TYPE_LEN 9
-
-typedef enum
-{
-	F32_GELU_TANH = 0,
-	F32_GELU_ERF = 1,
-	F32_SOFTMAX = 2
-} AOCL_UTIL_OPERATION_TYPE;
-#define AOCL_UTIL_OPERATION_TYPE_LEN 3
-
-typedef enum
-{
-	BF16OF32 = 0,
-	F32OF32 = 1
-} AOCL_ELTWISE_OPS_OPERATION_TYPE;
-#define AOCL_ELTWISE_OPS_OPERATION_TYPE_LEN 2
-
-typedef enum
-{
-	UNPACKED = 0,
-	PACK = 1,
-	PACK_KC = 2,
-	PACK_NR = 3,
-	REORDERED = 4,
-} AOCL_MEMORY_TAG;
-
-typedef enum
-{
-	ROW_MAJOR = 0,
-	COLUMN_MAJOR = 1,
-} AOCL_STOR_TAG;
-
-typedef enum
-{
-	A_MATRIX = 0,
-	B_MATRIX = 1,
-	AWQ_B_MATRIX = 2,
-} AOCL_MATRIX_TYPE;
-
-typedef enum
-{
-	DEFAULT = 0,
-	STRIDE2,
-} AOCL_TID_DISTR_TYPE;
-
-typedef struct
-{
-	void* aligned_buffer;
-	void* origin_buffer;
-} lpgemm_mem_t;
-
-typedef struct
-{
-	dim_t length;
-	dim_t width;
-
-	dim_t elem_size;
-
-	dim_t rs;
-	dim_t cs;
-
-	AOCL_MEMORY_TAG mtag;
-	AOCL_MATRIX_TYPE mat_type;
-
-	lpgemm_mem_t storage;
-} lpgemm_obj_t;
-
-typedef struct
-{
-	dim_t MC;
-	dim_t NC;
-	dim_t KC;
-	dim_t NR;
-	dim_t MR;
-} lpgemm_block_size_t;
-
-typedef struct
-{
-	dim_t packa_rs;
-	dim_t packa_cs;
-	dim_t packb_rs;
-	dim_t packb_cs;
-} lpgemm_pack_strides_t;
-
-typedef struct
-{
-	dim_t MT;
-	dim_t NT;
-	dim_t KT;
-} lpgemm_sup_thres_t;
-
-typedef struct
-{
-	lpgemm_block_size_t blksz;
-	void_fp kern_fun_ptr;
-	void_fp packa_fun_ptr;
-	void_fp packb_mxp_fun_ptr;
-	void_fp packb_fun_ptr;
-	void_fp unpackb_fun_ptr;
-	void_fp packsclb_fun_ptr;
-	lpgemm_pack_strides_t pack_s;
-	lpgemm_sup_thres_t sup_thres;
-} lpgemm_cntx_t;
-
-typedef struct
-{
-	lpgemm_block_size_t blksz;
-	void_fp eltwise_ops_kern_fun_ptr;
-} lpgemm_eltwise_ops_cntx_t;
-
-typedef struct
-{
-	void_fp kern_fun_ptr;
-} lpgemm_util_cntx_t;
-
-typedef struct
-{
-	dim_t n_threads;
-	dim_t tid;
-	dim_t ic_ways;
-	dim_t jc_ways;
-	thrcomm_t* comm;
-} lpgemm_thrinfo_t;
-
-#endif //LPGEMM_TYPES_H
-// end lpgemm_types.h
-
-#define LPGEMM_BF16_MR 6
-#define LPGEMM_BF16_NR 64
-// num_f32_elems_per_zmm = zmm_width / sizeof( float )
-#define NUM_F32_ELEMS_PER_ZMM ( 64 / sizeof(float) )
-
-void aocl_lpgemm_init_global_cntx();
-
-lpgemm_cntx_t* lpgemm_get_global_cntx_obj( AOCL_OPERATION_TYPE op );
-
-lpgemm_util_cntx_t* lpgemm_util_get_global_cntx_obj( AOCL_UTIL_OPERATION_TYPE op );
-
-lpgemm_eltwise_ops_cntx_t* lpgemm_eltwise_ops_get_global_cntx_obj
-							( AOCL_ELTWISE_OPS_OPERATION_TYPE op );
-
-dim_t lpgemm_get_block_size_MC_global_cntx( AOCL_OPERATION_TYPE op_type );
-
-dim_t lpgemm_get_block_size_NC_global_cntx( AOCL_OPERATION_TYPE op_type );
-
-dim_t lpgemm_get_block_size_KC_global_cntx( AOCL_OPERATION_TYPE op_type );
-
-dim_t lpgemm_get_block_size_NR_global_cntx( AOCL_OPERATION_TYPE op_type );
-
-dim_t lpgemm_get_block_size_MR_global_cntx( AOCL_OPERATION_TYPE op_type );
-
-dim_t lpgemm_get_sup_thres_MT_global_cntx( AOCL_OPERATION_TYPE op_type );
-
-dim_t lpgemm_get_sup_thres_NT_global_cntx( AOCL_OPERATION_TYPE op_type );
-
-dim_t lpgemm_get_sup_thres_KT_global_cntx( AOCL_OPERATION_TYPE op_type );
-
-arch_t lpgemm_get_enabled_arch();
-
-void lpgemm_get_packa_strides( lpgemm_cntx_t* lcntx, dim_t* rs, dim_t* cs );
-
-void lpgemm_get_packb_strides( lpgemm_cntx_t* lcntx, dim_t* rs, dim_t* cs );
-
-void lpgemm_set_jit_kernel( void* kernel_fp, dim_t m_index, dim_t n_index );
-
-void* lpgemm_get_jit_kernel( dim_t m_index, dim_t n_index );
-
-bool get_jit_kernels_generated();
-
-void lpgemm_mod_block_size_s16
-     (
-       dim_t  m,
-       dim_t  n,
-       dim_t  k,
-       dim_t* MC,
-       dim_t* NC,
-       dim_t* KC
-     );
-
-#endif //LPGEMM_CONFIG_H
-// end lpgemm_config.h
-// begin lpgemm_post_ops.h
-
-
-#ifndef LPGEMM_POST_OPS_H
-#define LPGEMM_POST_OPS_H
-
-typedef enum
-{
-	POST_OPS_DISABLE = 0,
-	POST_OPS_BIAS = 1,
-	POST_OPS_RELU = 2,
-	POST_OPS_RELU_SCALE = 3,
-	POST_OPS_GELU_TANH = 4,
-	POST_OPS_GELU_ERF = 5,
-	POST_OPS_CLIP = 6,
-	POST_OPS_DOWNSCALE = 7,
-	POST_OPS_MATRIX_ADD = 8,
-	POST_OPS_SWISH = 9,
-	POST_OPS_MATRIX_MUL = 10,
-	POST_OPS_TANH = 11,
-	POST_OPS_SIGMOID = 12,
-	POST_OPS_SUM = 13
-
-
-
-} LPGEMM_POST_OP_CODE;
-
-// Used as an internal structure.
-typedef struct lpgemm_post_op_t
-{
-	uint64_t op_code;
-	void* op_args1; // zero_point, bias, sum_buff
-	void* op_args2; // alpha, storage order, sum_zero_point
-	void* op_args3; // beta, zero_point_len
-	void* scale_factor;
-	dim_t scale_factor_len;
-	bool is_power_of_2;
-	uint64_t stor_type;
-	uint64_t zp_stor_type;
-	uint64_t sf_stor_type; //Introduced for sf store type
-	struct lpgemm_post_op_t* next;
-} lpgemm_post_op;
-
-// Used as an internal structure.
-typedef struct lpgemm_pre_op_t
-{
-	uint64_t op_code;
-	uint64_t group_size;
-	void *scale_factor;
-	uint64_t scale_factor_len;
-	uint64_t scale_factor_type;
-	void *zp;
-	uint64_t zp_len;
-	struct lpgemm_pre_op_t *next;
-} lpgemm_pre_op;
-
-typedef struct lpgemm_grp_post_op_attr_t
-{
-	void* a_scale_factor;
-	uint64_t a_scale_factor_len;
-	void* a_zp;
-	uint64_t a_zp_len;
-	void* b_scale_factor;
-	uint64_t b_scale_factor_len;
-	void* b_zp;
-	uint64_t b_zp_len;
-	uint64_t group_size;
-	uint64_t grp_post_op_i;
-	uint64_t grp_post_op_j;
-	uint64_t grp_post_op_k;
-	uint64_t grp_post_op_lda;
-	uint64_t grp_post_op_ldb;
-	uint64_t grp_post_op_sum_ld;
-	AOCL_STORAGE_TYPE sf_stor_type;
-	AOCL_STORAGE_TYPE zp_stor_type;
-} lpgemm_grp_post_op_attr;
-
-// Used as an internal structure
-typedef struct lpgemm_group_post_op_t
-{
-	uint64_t group_size;
-	void *a_scale_factor;
-	uint64_t a_scale_factor_len;
-	void* a_zp;
-	uint64_t a_zp_len;
-	void *b_scale_factor;
-	uint64_t b_scale_factor_len;
-	void* b_zp;
-	uint64_t b_zp_len;
-	AOCL_STORAGE_TYPE sf_stor_type;
-	AOCL_STORAGE_TYPE zp_stor_type;
-	struct lpgemm_group_post_op_t *next;
-} lpgemm_group_post_op;
-
-// Used as an internal structure.
-typedef struct lpgemm_post_op_attr_t
-{
-	uint64_t post_op_c_i;
-	uint64_t post_op_c_j;
-	uint64_t rs_c_downscale;
-	uint64_t cs_c_downscale;
-	void* buf_downscale;
-	uint64_t is_first_k;
-	uint64_t is_last_k;
-	uint64_t c_stor_type;
-	uint64_t b_sum_offset;
-	int32_t* b_col_sum_vec;
-	int16_t* b_col_sum_vec_s16;
-} lpgemm_post_op_attr;
-
-typedef struct lpgemm_pre_op_attr_t
-{
-	void*     scale_factor;
-	uint64_t  scale_factor_len;
-	uint64_t  scale_factor_type;
-	void*     zero_point;
-	uint64_t  zero_point_len;
-	uint64_t  pre_op_b_i;
-	uint64_t  pre_op_b_j;
-	uint64_t  group_size;
-	uint64_t  pre_op_ld;
-} lpgemm_pre_op_attr;
-err_t lpgemm_translate_to_post_ops_list
-     (
-       aocl_post_op*   post_op_unparsed,
-       lpgemm_post_op* post_op_list,
-       void*           scale_buffer,
-       void*           meta_arg,
-       dim_t           m,
-       dim_t           n
-     );
-
-err_t lpgemm_translate_to_pre_ops_list
-	(
-		aocl_pre_op *pre_op_unparsed,
-		lpgemm_pre_op *pre_op_list,
-		dim_t m,
-		dim_t n,
-		dim_t k
-	);
-
-err_t lpgemm_translate_to_group_postops_list
-	(
-		aocl_group_post_op *post_op_unparsed,
-		lpgemm_group_post_op *post_op_list,
-		dim_t m, dim_t n, dim_t k
-	);
-
-#define POST_OP_LABEL_LASTK_SAFE_JUMP \
-		if ( ( post_ops_attr.is_last_k == TRUE ) && ( post_ops_list_temp != NULL ) ) \
-		{ \
-			goto *post_ops_labels[post_ops_list_temp->op_code]; \
-		} \
-		else \
-		{ \
-			goto *post_ops_labels[0]; \
-		}
-
-#define POST_OP_LABEL_LASTK_SAFE_JUMP_WITH_NEXT_PTR \
-		post_ops_list_temp = post_ops_list_temp->next; \
-		if ( post_ops_list_temp != NULL ) \
-		{ \
-			goto *post_ops_labels[post_ops_list_temp->op_code]; \
-		} \
-		else \
-		{ \
-			goto *post_ops_labels[0]; \
-		}
-
-#endif //LPGEMM_POST_OPS_H
-// end lpgemm_post_ops.h
-// begin lpgemm_kernels.h
-
-
-#ifndef BLIS_LPGEMM_KERN_H
-#define BLIS_LPGEMM_KERN_H
-
-// begin lpgemm_post_ops.h
-
-
-#ifndef LPGEMM_POST_OPS_H
-#define LPGEMM_POST_OPS_H
-
-typedef enum
-{
-	POST_OPS_DISABLE = 0,
-	POST_OPS_BIAS = 1,
-	POST_OPS_RELU = 2,
-	POST_OPS_RELU_SCALE = 3,
-	POST_OPS_GELU_TANH = 4,
-	POST_OPS_GELU_ERF = 5,
-	POST_OPS_CLIP = 6,
-	POST_OPS_DOWNSCALE = 7,
-	POST_OPS_MATRIX_ADD = 8,
-	POST_OPS_SWISH = 9,
-	POST_OPS_MATRIX_MUL = 10,
-	POST_OPS_TANH = 11,
-	POST_OPS_SIGMOID = 12,
-	POST_OPS_SUM = 13
-
-
-
-} LPGEMM_POST_OP_CODE;
-
-// Used as an internal structure.
-typedef struct lpgemm_post_op_t
-{
-	uint64_t op_code;
-	void* op_args1; // zero_point, bias, sum_buff
-	void* op_args2; // alpha, storage order, sum_zero_point
-	void* op_args3; // beta, zero_point_len
-	void* scale_factor;
-	dim_t scale_factor_len;
-	bool is_power_of_2;
-	uint64_t stor_type;
-	uint64_t zp_stor_type;
-	uint64_t sf_stor_type; //Introduced for sf store type
-	struct lpgemm_post_op_t* next;
-} lpgemm_post_op;
-
-// Used as an internal structure.
-typedef struct lpgemm_pre_op_t
-{
-	uint64_t op_code;
-	uint64_t group_size;
-	void *scale_factor;
-	uint64_t scale_factor_len;
-	uint64_t scale_factor_type;
-	void *zp;
-	uint64_t zp_len;
-	struct lpgemm_pre_op_t *next;
-} lpgemm_pre_op;
-
-typedef struct lpgemm_grp_post_op_attr_t
-{
-	void* a_scale_factor;
-	uint64_t a_scale_factor_len;
-	void* a_zp;
-	uint64_t a_zp_len;
-	void* b_scale_factor;
-	uint64_t b_scale_factor_len;
-	void* b_zp;
-	uint64_t b_zp_len;
-	uint64_t group_size;
-	uint64_t grp_post_op_i;
-	uint64_t grp_post_op_j;
-	uint64_t grp_post_op_k;
-	uint64_t grp_post_op_lda;
-	uint64_t grp_post_op_ldb;
-	uint64_t grp_post_op_sum_ld;
-	AOCL_STORAGE_TYPE sf_stor_type;
-	AOCL_STORAGE_TYPE zp_stor_type;
-} lpgemm_grp_post_op_attr;
-
-// Used as an internal structure
-typedef struct lpgemm_group_post_op_t
-{
-	uint64_t group_size;
-	void *a_scale_factor;
-	uint64_t a_scale_factor_len;
-	void* a_zp;
-	uint64_t a_zp_len;
-	void *b_scale_factor;
-	uint64_t b_scale_factor_len;
-	void* b_zp;
-	uint64_t b_zp_len;
-	AOCL_STORAGE_TYPE sf_stor_type;
-	AOCL_STORAGE_TYPE zp_stor_type;
-	struct lpgemm_group_post_op_t *next;
-} lpgemm_group_post_op;
-
-// Used as an internal structure.
-typedef struct lpgemm_post_op_attr_t
-{
-	uint64_t post_op_c_i;
-	uint64_t post_op_c_j;
-	uint64_t rs_c_downscale;
-	uint64_t cs_c_downscale;
-	void* buf_downscale;
-	uint64_t is_first_k;
-	uint64_t is_last_k;
-	uint64_t c_stor_type;
-	uint64_t b_sum_offset;
-	int32_t* b_col_sum_vec;
-	int16_t* b_col_sum_vec_s16;
-} lpgemm_post_op_attr;
-
-typedef struct lpgemm_pre_op_attr_t
-{
-	void*     scale_factor;
-	uint64_t  scale_factor_len;
-	uint64_t  scale_factor_type;
-	void*     zero_point;
-	uint64_t  zero_point_len;
-	uint64_t  pre_op_b_i;
-	uint64_t  pre_op_b_j;
-	uint64_t  group_size;
-	uint64_t  pre_op_ld;
-} lpgemm_pre_op_attr;
-err_t lpgemm_translate_to_post_ops_list
-     (
-       aocl_post_op*   post_op_unparsed,
-       lpgemm_post_op* post_op_list,
-       void*           scale_buffer,
-       void*           meta_arg,
-       dim_t           m,
-       dim_t           n
-     );
-
-err_t lpgemm_translate_to_pre_ops_list
-	(
-		aocl_pre_op *pre_op_unparsed,
-		lpgemm_pre_op *pre_op_list,
-		dim_t m,
-		dim_t n,
-		dim_t k
-	);
-
-err_t lpgemm_translate_to_group_postops_list
-	(
-		aocl_group_post_op *post_op_unparsed,
-		lpgemm_group_post_op *post_op_list,
-		dim_t m, dim_t n, dim_t k
-	);
-
-#define POST_OP_LABEL_LASTK_SAFE_JUMP \
-		if ( ( post_ops_attr.is_last_k == TRUE ) && ( post_ops_list_temp != NULL ) ) \
-		{ \
-			goto *post_ops_labels[post_ops_list_temp->op_code]; \
-		} \
-		else \
-		{ \
-			goto *post_ops_labels[0]; \
-		}
-
-#define POST_OP_LABEL_LASTK_SAFE_JUMP_WITH_NEXT_PTR \
-		post_ops_list_temp = post_ops_list_temp->next; \
-		if ( post_ops_list_temp != NULL ) \
-		{ \
-			goto *post_ops_labels[post_ops_list_temp->op_code]; \
-		} \
-		else \
-		{ \
-			goto *post_ops_labels[0]; \
-		}
-
-#endif //LPGEMM_POST_OPS_H
-// end lpgemm_post_ops.h
-// begin aocl_bf16_type.h
-
-#ifndef AOCL_GEMM_HALF_PRECISION_TYPE_H
-#define AOCL_GEMM_HALF_PRECISION_TYPE_H
-
-typedef int16_t bfloat16;
-
-#endif // AOCL_GEMM_HALF_PRECISION_TYPE_H
-
-// end aocl_bf16_type.h
-
-// Disable BF16 kernel in cases where compilers support other avx 512
-// features except BF16 ISA.
-#if ( defined( BLIS_GCC ) && ( ( __GNUC__ < 11 ) || \
-	  ( ( __GNUC__ == 11 ) && ( __GNUC_MINOR__ < 2 ) ) ) && defined(BLIS_KERNELS_ZEN4) )
-#define LPGEMM_BF16_JIT
-#define BPREFETCH_JIT
-//#define DUMP_JIT_CODE
-#endif
-
-
-#if ( defined( BLIS_GCC ) && ( ( __GNUC__ >= 12 ) ) )
-    #define BLIS_GCC_12_ABOVE
-#endif
-
-typedef void (*lpgemm_m_fringe_f32_ker_ft)
-    (
-       const dim_t         k0,
-       const float*        a,
-       const dim_t         rs_a,
-       const dim_t         cs_a,
-       const float*        b,
-       const dim_t         rs_b,
-       const dim_t         cs_b,
-       float*              c,
-       const dim_t         rs_c,
-       const float         alpha,
-       const float         beta,
-       lpgemm_post_op*     post_ops_list,
-       lpgemm_post_op_attr post_ops_attr
-    );
-
-typedef void (*lpgemm_n_fringe_f32_ker_ft)
-     (
-       const dim_t         m0,
-       const dim_t         k0,
-       const float*        a,
-       const dim_t         rs_a,
-       const dim_t         cs_a,
-       const dim_t         ps_a,
-       const float*        b,
-       const dim_t         rs_b,
-       const dim_t         cs_b,
-       float*              c,
-       const dim_t         rs_c,
-       const float        alpha,
-       const float        beta,
-       lpgemm_post_op*     post_ops_list,
-       lpgemm_post_op_attr post_ops_attr
-     );
-
-typedef void (*lpgemm_mn_fringe_f32_mask_ker_ft)
-     (
-       const dim_t         k0,
-       const float*       a,
-       const dim_t         rs_a,
-       const dim_t         cs_a,
-       const float*       b,
-       const dim_t         rs_b,
-       const dim_t         cs_b,
-       float*             c,
-       const dim_t         rs_c,
-       const float        alpha,
-       const float        beta,
-       const dim_t         n0_rem,
-       lpgemm_post_op*     post_ops_list,
-       lpgemm_post_op_attr post_ops_attr
-     );
-
-#define LPGEMM_MAIN_KERN(A_type,B_type,C_type,LP_SFX) \
-void lpgemm_rowvar_ ## LP_SFX \
-     ( \
-       const dim_t         m0, \
-       const dim_t         n0, \
-       const dim_t         k0, \
-       const A_type*       a, \
-       const dim_t         rs_a, \
-       const dim_t         cs_a, \
-       const dim_t         ps_a, \
-       const B_type*       b, \
-       const dim_t         rs_b, \
-       const dim_t         cs_b, \
-       C_type*             c, \
-       const dim_t         rs_c, \
-       const dim_t         cs_c, \
-       const C_type        alpha, \
-       const C_type        beta, \
-       lpgemm_post_op*     post_ops_list, \
-       lpgemm_post_op_attr post_ops_attr \
-     ) \
-
-LPGEMM_MAIN_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_6x64);
-LPGEMM_MAIN_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_6x64);
-LPGEMM_MAIN_KERN(float,float,float,f32f32f32of32_6x16m);
-LPGEMM_MAIN_KERN(float,float,float,f32f32f32of32_6x16m_np);
-LPGEMM_MAIN_KERN(float,float,float,f32f32f32of32_6x16m_rd);
-LPGEMM_MAIN_KERN(float,float,float,f32f32f32of32_6x8m_rd);
-LPGEMM_MAIN_KERN(float,float,float,f32f32f32of32_6x4m_rd);
-LPGEMM_MAIN_KERN(float,float,float,f32f32f32of32_6x2m_rd);
-LPGEMM_MAIN_KERN(float,float,float,f32f32f32of32_6x1m_rd);
-LPGEMM_MAIN_KERN(float,float,float,f32f32f32of32_avx512_256_6x64m);
-LPGEMM_MAIN_KERN(float,float,float,f32f32f32of32_avx512_6x64m);
-LPGEMM_MAIN_KERN(float,float,float,f32f32f32of32_avx512_6x64m_np);
-LPGEMM_MAIN_KERN(float,float,float,f32f32f32of32_avx512_6x64m_rd);
-LPGEMM_MAIN_KERN(float,float,float,f32f32f32of32_avx512_6x48m_rd);
-LPGEMM_MAIN_KERN(float,float,float,f32f32f32of32_avx512_6x32m_rd);
-LPGEMM_MAIN_KERN(int8_t,int8_t,int32_t,s8s8s32os32_6x64);
-
-
-#define LPGEMM_MAIN_KERN1(A_type,B_type,C_type,LP_SFX) \
-void lpgemm_rowvar_ ## LP_SFX \
-     ( \
-       const dim_t         m0, \
-       const dim_t         n0, \
-       const dim_t         k0, \
-       const A_type*       a, \
-       const dim_t         rs_a, \
-       const dim_t         cs_a, \
-       const dim_t         ps_a, \
-       const B_type*       b, \
-       const dim_t         rs_b, \
-       const dim_t         cs_b, \
-       C_type*             c, \
-       const dim_t         rs_c, \
-       const dim_t         cs_c, \
-       const C_type        alpha, \
-       const C_type        beta, \
-       lpgemm_post_op*     post_ops_list, \
-       lpgemm_post_op_attr post_ops_attr, \
-       lpgemm_pre_op_attr  pre_ops_attr \
-     ) \
-
-LPGEMM_MAIN_KERN1(bfloat16,int8_t,float,bf16s4f32of32_6x64m);
-
-#define LPGEMM_MAIN_KERN2(A_type,B_type,C_type,LP_SFX) \
-void lpgemm_rowvar_ ## LP_SFX \
-     ( \
-       const dim_t         m0, \
-       const dim_t         n0, \
-       const dim_t         k0, \
-       const A_type*       a, \
-       const dim_t         rs_a, \
-       const dim_t         cs_a, \
-       const dim_t         ps_a, \
-       const B_type*       b, \
-       const dim_t         rs_b, \
-       const dim_t         cs_b, \
-       float*              c, \
-       const dim_t         rs_c, \
-       const dim_t         cs_c, \
-       const C_type        alpha, \
-       const C_type        beta, \
-       lpgemm_grp_post_op_attr  grp_post_ops_attr, \
-       lpgemm_post_op*     post_ops_list, \
-       lpgemm_post_op_attr post_ops_attr \
-     ) \
-
-LPGEMM_MAIN_KERN2(int8_t,int8_t,int32_t,s8s8s32os32_6x64m_sym_quant);
-
-#define LPGEMM_M_RD_FRINGE_KERN(A_type,B_type,C_type,LP_SFX) \
-void lpgemm_rowvar_ ## LP_SFX \
-     ( \
-       const dim_t         k0, \
-       const A_type*       a, \
-       const dim_t         rs_a, \
-       const dim_t         cs_a, \
-       const B_type*       b, \
-       const dim_t         rs_b, \
-       const dim_t         cs_b, \
-       C_type*             c, \
-       const dim_t         rs_c, \
-       const dim_t         cs_c, \
-       const C_type        alpha, \
-       const C_type        beta, \
-       lpgemm_post_op*     post_ops_list, \
-       lpgemm_post_op_attr post_ops_attr \
-     ) \
-
-LPGEMM_M_RD_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_5x64_rd);
-LPGEMM_M_RD_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_4x64_rd);
-LPGEMM_M_RD_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_3x64_rd);
-LPGEMM_M_RD_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_2x64_rd);
-LPGEMM_M_RD_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_1x64_rd);
-LPGEMM_M_RD_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_5x48_rd);
-LPGEMM_M_RD_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_4x48_rd);
-LPGEMM_M_RD_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_3x48_rd);
-LPGEMM_M_RD_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_2x48_rd);
-LPGEMM_M_RD_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_1x48_rd);
-LPGEMM_M_RD_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_5x32_rd);
-LPGEMM_M_RD_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_4x32_rd);
-LPGEMM_M_RD_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_3x32_rd);
-LPGEMM_M_RD_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_2x32_rd);
-LPGEMM_M_RD_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_1x32_rd);
-LPGEMM_M_RD_FRINGE_KERN(float,float,float,f32f32f32of32_2x16_rd);
-LPGEMM_M_RD_FRINGE_KERN(float,float,float,f32f32f32of32_1x16_rd);
-LPGEMM_M_RD_FRINGE_KERN(float,float,float,f32f32f32of32_2x8_rd);
-LPGEMM_M_RD_FRINGE_KERN(float,float,float,f32f32f32of32_1x8_rd);
-LPGEMM_M_RD_FRINGE_KERN(float,float,float,f32f32f32of32_2x4_rd);
-LPGEMM_M_RD_FRINGE_KERN(float,float,float,f32f32f32of32_1x4_rd);
-LPGEMM_M_RD_FRINGE_KERN(float,float,float,f32f32f32of32_2x2_rd);
-LPGEMM_M_RD_FRINGE_KERN(float,float,float,f32f32f32of32_2x1_rd);
-LPGEMM_M_RD_FRINGE_KERN(float,float,float,f32f32f32of32_1x2_rd);
-LPGEMM_M_RD_FRINGE_KERN(float,float,float,f32f32f32of32_1x1_rd);
-
-#define LPGEMM_M_FRINGE_KERN(A_type,B_type,C_type,LP_SFX) \
-void lpgemm_rowvar_ ## LP_SFX \
-     ( \
-       const dim_t         k0, \
-       const A_type*       a, \
-       const dim_t         rs_a, \
-       const dim_t         cs_a, \
-       const B_type*       b, \
-       const dim_t         rs_b, \
-       const dim_t         cs_b, \
-       C_type*             c, \
-       const dim_t         rs_c, \
-       const C_type        alpha, \
-       const C_type        beta, \
-       lpgemm_post_op*     post_ops_list, \
-       lpgemm_post_op_attr post_ops_attr \
-     ) \
-
-LPGEMM_M_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_5x64);
-LPGEMM_M_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_4x64);
-LPGEMM_M_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_3x64);
-LPGEMM_M_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_2x64);
-LPGEMM_M_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_1x64);
-
-LPGEMM_M_FRINGE_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_5x64);
-LPGEMM_M_FRINGE_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_4x64);
-LPGEMM_M_FRINGE_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_3x64);
-LPGEMM_M_FRINGE_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_2x64);
-LPGEMM_M_FRINGE_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_1x64);
-
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_5x64);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_4x64);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_3x64);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_2x64);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_1x64);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_5x48);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_4x48);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_3x48);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_2x48);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_1x48);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_5x32);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_4x32);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_3x32);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_2x32);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_1x32);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_5x16);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_4x16);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_3x16);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_2x16);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_1x16);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_5x16);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_4x16);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_3x16);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_2x16);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_1x16);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_5x8);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_4x8);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_3x8);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_2x8);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_1x8);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_5x4);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_4x4);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_3x4);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_2x4);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_1x4);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_5x2);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_4x2);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_3x2);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_2x2);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_1x2);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_5x1);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_4x1);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_3x1);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_2x1);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_1x1);
-
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_5x64_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_4x64_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_3x64_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_2x64_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_1x64_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_5x48_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_4x48_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_3x48_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_2x48_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_1x48_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_5x32_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_4x32_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_3x32_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_2x32_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_1x32_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_5x16_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_4x16_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_3x16_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_2x16_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_1x16_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_5x16_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_4x16_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_3x16_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_2x16_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_1x16_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_5x8_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_4x8_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_3x8_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_2x8_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_1x8_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_5x4_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_4x4_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_3x4_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_2x4_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_1x4_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_5x2_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_4x2_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_3x2_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_2x2_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_1x2_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_5x1_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_4x1_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_3x1_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_2x1_np);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_1x1_np);
-
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_256_5x32);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_256_4x32);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_256_3x32);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_256_2x32);
-LPGEMM_M_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_256_1x32);
-
-LPGEMM_M_FRINGE_KERN(int8_t,int8_t,int32_t,s8s8s32os32_5x64);
-LPGEMM_M_FRINGE_KERN(int8_t,int8_t,int32_t,s8s8s32os32_4x64);
-LPGEMM_M_FRINGE_KERN(int8_t,int8_t,int32_t,s8s8s32os32_3x64);
-LPGEMM_M_FRINGE_KERN(int8_t,int8_t,int32_t,s8s8s32os32_2x64);
-LPGEMM_M_FRINGE_KERN(int8_t,int8_t,int32_t,s8s8s32os32_1x64);
-
-
-#define LPGEMM_M_FRINGE_KERN1(A_type,B_type,C_type,LP_SFX) \
-void lpgemm_rowvar_ ## LP_SFX \
-     ( \
-       const dim_t         k0, \
-       const A_type*       a, \
-       const dim_t         rs_a, \
-       const dim_t         cs_a, \
-       const B_type*       b, \
-       const dim_t         rs_b, \
-       const dim_t         cs_b, \
-       C_type*             c, \
-       const dim_t         rs_c, \
-       const C_type        alpha, \
-       const C_type        beta, \
-       lpgemm_post_op*     post_ops_list, \
-       lpgemm_post_op_attr post_ops_attr, \
-       lpgemm_pre_op_attr pre_ops_attr \
-     ) \
-
-LPGEMM_M_FRINGE_KERN1(bfloat16,int8_t,float,bf16s4f32of32_5x64);
-LPGEMM_M_FRINGE_KERN1(bfloat16,int8_t,float,bf16s4f32of32_4x64);
-LPGEMM_M_FRINGE_KERN1(bfloat16,int8_t,float,bf16s4f32of32_3x64);
-LPGEMM_M_FRINGE_KERN1(bfloat16,int8_t,float,bf16s4f32of32_2x64);
-LPGEMM_M_FRINGE_KERN1(bfloat16,int8_t,float,bf16s4f32of32_1x64);
-
-#define LPGEMM_M_FRINGE_KERN2(A_type,B_type,C_type,LP_SFX) \
-void lpgemm_rowvar_ ## LP_SFX \
-     ( \
-       const dim_t         k0, \
-       const A_type*       a, \
-       const dim_t         rs_a, \
-       const dim_t         cs_a, \
-       const B_type*       b, \
-       const dim_t         rs_b, \
-       const dim_t         cs_b, \
-       float*              c, \
-       const dim_t         rs_c, \
-       const C_type        alpha, \
-       const C_type        beta, \
-       lpgemm_grp_post_op_attr  grp_post_ops_attr, \
-       lpgemm_post_op*     post_ops_list, \
-       lpgemm_post_op_attr post_ops_attr \
-     ) \
-
-LPGEMM_M_FRINGE_KERN2(int8_t,int8_t,int32_t,s8s8s32os32_5x64_sym_quant);
-LPGEMM_M_FRINGE_KERN2(int8_t,int8_t,int32_t,s8s8s32os32_4x64_sym_quant);
-LPGEMM_M_FRINGE_KERN2(int8_t,int8_t,int32_t,s8s8s32os32_3x64_sym_quant);
-LPGEMM_M_FRINGE_KERN2(int8_t,int8_t,int32_t,s8s8s32os32_2x64_sym_quant);
-LPGEMM_M_FRINGE_KERN2(int8_t,int8_t,int32_t,s8s8s32os32_1x64_sym_quant);
-
-#define LPGEMM_N_FRINGE_KERN(A_type,B_type,C_type,LP_SFX) \
-void lpgemm_rowvar_ ## LP_SFX \
-     ( \
-       const dim_t         m0, \
-       const dim_t         k0, \
-       const A_type*       a, \
-       const dim_t         rs_a, \
-       const dim_t         cs_a, \
-       const dim_t         ps_a, \
-       const B_type*       b, \
-       const dim_t         rs_b, \
-       const dim_t         cs_b, \
-       C_type*             c, \
-       const dim_t         rs_c, \
-       const C_type        alpha, \
-       const C_type        beta, \
-       lpgemm_post_op*     post_ops_list, \
-       lpgemm_post_op_attr post_ops_attr \
-     ) \
-
-LPGEMM_N_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_6x16);
-LPGEMM_N_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_12x16);
-LPGEMM_N_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_6x32);
-LPGEMM_N_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_9x32);
-LPGEMM_N_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_6x48);
-
-LPGEMM_N_FRINGE_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_6x16);
-LPGEMM_N_FRINGE_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_6x32);
-LPGEMM_N_FRINGE_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_6x48);
-
-LPGEMM_N_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_6x48m);
-LPGEMM_N_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_6x32m);
-LPGEMM_N_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_6x16m);
-LPGEMM_N_FRINGE_KERN(float,float,float,f32f32f32of32_6x8m);
-LPGEMM_N_FRINGE_KERN(float,float,float,f32f32f32of32_6x4m);
-LPGEMM_N_FRINGE_KERN(float,float,float,f32f32f32of32_6x2m);
-LPGEMM_N_FRINGE_KERN(float,float,float,f32f32f32of32_6x1m);
-
-LPGEMM_N_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_6x48m_np);
-LPGEMM_N_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_6x32m_np);
-LPGEMM_N_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_6x16m_np);
-LPGEMM_N_FRINGE_KERN(float,float,float,f32f32f32of32_6x8m_np);
-LPGEMM_N_FRINGE_KERN(float,float,float,f32f32f32of32_6x4m_np);
-LPGEMM_N_FRINGE_KERN(float,float,float,f32f32f32of32_6x2m_np);
-LPGEMM_N_FRINGE_KERN(float,float,float,f32f32f32of32_6x1m_np);
-
-
-LPGEMM_N_FRINGE_KERN(int8_t,int8_t,int32_t,s8s8s32os32_6x16);
-LPGEMM_N_FRINGE_KERN(int8_t,int8_t,int32_t,s8s8s32os32_6x32);
-LPGEMM_N_FRINGE_KERN(int8_t,int8_t,int32_t,s8s8s32os32_6x48);
-
-
-#define LPGEMM_N_FRINGE_KERN1(A_type,B_type,C_type,LP_SFX) \
-void lpgemm_rowvar_ ## LP_SFX \
-     ( \
-       const dim_t         m0, \
-       const dim_t         k0, \
-       const A_type*       a, \
-       const dim_t         rs_a, \
-       const dim_t         cs_a, \
-       const dim_t         ps_a, \
-       const B_type*       b, \
-       const dim_t         rs_b, \
-       const dim_t         cs_b, \
-       C_type*             c, \
-       const dim_t         rs_c, \
-       const C_type        alpha, \
-       const C_type        beta, \
-       lpgemm_post_op*     post_ops_list, \
-       lpgemm_post_op_attr post_ops_attr, \
-       lpgemm_pre_op_attr  pre_ops_attr \
-     ) \
-
-LPGEMM_N_FRINGE_KERN1(bfloat16,int8_t,float,bf16s4f32of32_6x16m);
-LPGEMM_N_FRINGE_KERN1(bfloat16,int8_t,float,bf16s4f32of32_6x32m);
-LPGEMM_N_FRINGE_KERN1(bfloat16,int8_t,float,bf16s4f32of32_6x48m);
-
-#define LPGEMM_N_FRINGE_KERN2(A_type,B_type,C_type,LP_SFX) \
-void lpgemm_rowvar_ ## LP_SFX \
-     ( \
-       const dim_t         m0, \
-       const dim_t         k0, \
-       const A_type*       a, \
-       const dim_t         rs_a, \
-       const dim_t         cs_a, \
-       const dim_t         ps_a, \
-       const B_type*       b, \
-       const dim_t         rs_b, \
-       const dim_t         cs_b, \
-       float*              c, \
-       const dim_t         rs_c, \
-       const C_type        alpha, \
-       const C_type        beta, \
-       lpgemm_grp_post_op_attr  grp_post_ops_attr, \
-       lpgemm_post_op*     post_ops_list, \
-       lpgemm_post_op_attr post_ops_attr \
-     ) \
-
-LPGEMM_N_FRINGE_KERN2(int8_t,int8_t,int32_t,s8s8s32os32_6x48_sym_quant);
-LPGEMM_N_FRINGE_KERN2(int8_t,int8_t,int32_t,s8s8s32os32_6x32_sym_quant);
-LPGEMM_N_FRINGE_KERN2(int8_t,int8_t,int32_t,s8s8s32os32_6x16_sym_quant);
-
-#define LPGEMM_N_LT_NR0_FRINGE_KERN2(A_type,B_type,C_type,LP_SFX) \
-void lpgemm_rowvar_ ## LP_SFX \
-     ( \
-       const dim_t         m0, \
-       const dim_t         k0, \
-       const A_type*       a, \
-       const dim_t         rs_a, \
-       const dim_t         cs_a, \
-       const dim_t         ps_a, \
-       const B_type*       b, \
-       const dim_t         rs_b, \
-       const dim_t         cs_b, \
-       float*             c, \
-       const dim_t         rs_c, \
-       const C_type        alpha, \
-       const C_type        beta, \
-       const dim_t         n0_rem, \
-       lpgemm_grp_post_op_attr  grp_post_ops_attr, \
-       lpgemm_post_op*     post_ops_list, \
-       lpgemm_post_op_attr post_ops_attr \
-     ) \
-
-LPGEMM_N_LT_NR0_FRINGE_KERN2(int8_t,int8_t,int32_t,s8s8s32os32_6xlt16_sym_quant);
-
-#define LPGEMM_N_LT_NR0_FRINGE_KERN(A_type,B_type,C_type,LP_SFX) \
-void lpgemm_rowvar_ ## LP_SFX \
-     ( \
-       const dim_t         m0, \
-       const dim_t         k0, \
-       const A_type*       a, \
-       const dim_t         rs_a, \
-       const dim_t         cs_a, \
-       const dim_t         ps_a, \
-       const B_type*       b, \
-       const dim_t         rs_b, \
-       const dim_t         cs_b, \
-       C_type*             c, \
-       const dim_t         rs_c, \
-       const C_type        alpha, \
-       const C_type        beta, \
-       const dim_t         n0_rem, \
-       lpgemm_post_op*     post_ops_list, \
-       lpgemm_post_op_attr post_ops_attr \
-     ) \
-
-LPGEMM_N_LT_NR0_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_6xlt16);
-LPGEMM_N_LT_NR0_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_12xlt16);
-
-LPGEMM_N_LT_NR0_FRINGE_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_6xlt16);
-LPGEMM_N_LT_NR0_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_6xlt16m);
-LPGEMM_N_LT_NR0_FRINGE_KERN(float,float,float,f32f32f32of32_6xlt8m);
-LPGEMM_N_LT_NR0_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_6xlt16m_np);
-LPGEMM_N_LT_NR0_FRINGE_KERN(float,float,float,f32f32f32of32_6xlt8m_np);
-
-LPGEMM_N_LT_NR0_FRINGE_KERN(int8_t,int8_t,int32_t,s8s8s32os32_6xlt16);
-
-#define LPGEMM_N_LT_NR0_FRINGE_KERN1(A_type,B_type,C_type,LP_SFX) \
-void lpgemm_rowvar_ ## LP_SFX \
-     ( \
-       const dim_t         m0, \
-       const dim_t         k0, \
-       const A_type*       a, \
-       const dim_t         rs_a, \
-       const dim_t         cs_a, \
-       const dim_t         ps_a, \
-       const B_type*       b, \
-       const dim_t         rs_b, \
-       const dim_t         cs_b, \
-       C_type*             c, \
-       const dim_t         rs_c, \
-       const C_type        alpha, \
-       const C_type        beta, \
-       const dim_t         n0_rem, \
-       lpgemm_post_op*     post_ops_list, \
-       lpgemm_post_op_attr post_ops_attr, \
-       lpgemm_pre_op_attr  pre_ops_attr \
-     ) \
-
-LPGEMM_N_LT_NR0_FRINGE_KERN1(bfloat16,int8_t,float,bf16s4f32of32_6xlt16m);
-
-
-#define LPGEMM_MN_FRINGE_KERN(A_type,B_type,C_type,LP_SFX) \
-void lpgemm_rowvar_ ## LP_SFX \
-     ( \
-       const dim_t         k0, \
-       const A_type*       a, \
-       const dim_t         rs_a, \
-       const dim_t         cs_a, \
-       const B_type*       b, \
-       const dim_t         rs_b, \
-       const dim_t         cs_b, \
-       C_type*             c, \
-       const dim_t         rs_c, \
-       const C_type        alpha, \
-       const C_type        beta, \
-       lpgemm_post_op*     post_ops_list, \
-       lpgemm_post_op_attr post_ops_attr \
-     ) \
-
-LPGEMM_MN_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_5x16);
-LPGEMM_MN_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_4x16);
-LPGEMM_MN_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_3x16);
-LPGEMM_MN_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_2x16);
-LPGEMM_MN_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_1x16);
-LPGEMM_MN_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_5x32);
-LPGEMM_MN_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_4x32);
-LPGEMM_MN_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_3x32);
-LPGEMM_MN_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_2x32);
-LPGEMM_MN_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_1x32);
-LPGEMM_MN_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_5x48);
-LPGEMM_MN_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_4x48);
-LPGEMM_MN_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_3x48);
-LPGEMM_MN_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_2x48);
-LPGEMM_MN_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_1x48);
-
-LPGEMM_MN_FRINGE_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_5x16);
-LPGEMM_MN_FRINGE_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_4x16);
-LPGEMM_MN_FRINGE_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_3x16);
-LPGEMM_MN_FRINGE_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_2x16);
-LPGEMM_MN_FRINGE_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_1x16);
-LPGEMM_MN_FRINGE_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_5x32);
-LPGEMM_MN_FRINGE_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_4x32);
-LPGEMM_MN_FRINGE_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_3x32);
-LPGEMM_MN_FRINGE_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_2x32);
-LPGEMM_MN_FRINGE_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_1x32);
-LPGEMM_MN_FRINGE_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_5x48);
-LPGEMM_MN_FRINGE_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_4x48);
-LPGEMM_MN_FRINGE_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_3x48);
-LPGEMM_MN_FRINGE_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_2x48);
-LPGEMM_MN_FRINGE_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_1x48);
-
-LPGEMM_MN_FRINGE_KERN(int8_t,int8_t,int32_t,s8s8s32os32_5x16);
-LPGEMM_MN_FRINGE_KERN(int8_t,int8_t,int32_t,s8s8s32os32_4x16);
-LPGEMM_MN_FRINGE_KERN(int8_t,int8_t,int32_t,s8s8s32os32_3x16);
-LPGEMM_MN_FRINGE_KERN(int8_t,int8_t,int32_t,s8s8s32os32_2x16);
-LPGEMM_MN_FRINGE_KERN(int8_t,int8_t,int32_t,s8s8s32os32_1x16);
-LPGEMM_MN_FRINGE_KERN(int8_t,int8_t,int32_t,s8s8s32os32_5x32);
-LPGEMM_MN_FRINGE_KERN(int8_t,int8_t,int32_t,s8s8s32os32_4x32);
-LPGEMM_MN_FRINGE_KERN(int8_t,int8_t,int32_t,s8s8s32os32_3x32);
-LPGEMM_MN_FRINGE_KERN(int8_t,int8_t,int32_t,s8s8s32os32_2x32);
-LPGEMM_MN_FRINGE_KERN(int8_t,int8_t,int32_t,s8s8s32os32_1x32);
-LPGEMM_MN_FRINGE_KERN(int8_t,int8_t,int32_t,s8s8s32os32_5x48);
-LPGEMM_MN_FRINGE_KERN(int8_t,int8_t,int32_t,s8s8s32os32_4x48);
-LPGEMM_MN_FRINGE_KERN(int8_t,int8_t,int32_t,s8s8s32os32_3x48);
-LPGEMM_MN_FRINGE_KERN(int8_t,int8_t,int32_t,s8s8s32os32_2x48);
-LPGEMM_MN_FRINGE_KERN(int8_t,int8_t,int32_t,s8s8s32os32_1x48);
-
-#define LPGEMM_MN_FRINGE_KERN1(A_type,B_type,C_type,LP_SFX) \
-void lpgemm_rowvar_ ## LP_SFX \
-     ( \
-       const dim_t         k0, \
-       const A_type*       a, \
-       const dim_t         rs_a, \
-       const dim_t         cs_a, \
-       const B_type*       b, \
-       const dim_t         rs_b, \
-       const dim_t         cs_b, \
-       C_type*             c, \
-       const dim_t         rs_c, \
-       const C_type        alpha, \
-       const C_type        beta, \
-       lpgemm_post_op*     post_ops_list, \
-       lpgemm_post_op_attr post_ops_attr, \
-       lpgemm_pre_op_attr  pre_ops_attr \
-     ) \
-
-LPGEMM_MN_FRINGE_KERN1(bfloat16,int8_t,float,bf16s4f32of32_5x16);
-LPGEMM_MN_FRINGE_KERN1(bfloat16,int8_t,float,bf16s4f32of32_4x16);
-LPGEMM_MN_FRINGE_KERN1(bfloat16,int8_t,float,bf16s4f32of32_3x16);
-LPGEMM_MN_FRINGE_KERN1(bfloat16,int8_t,float,bf16s4f32of32_2x16);
-LPGEMM_MN_FRINGE_KERN1(bfloat16,int8_t,float,bf16s4f32of32_1x16);
-LPGEMM_MN_FRINGE_KERN1(bfloat16,int8_t,float,bf16s4f32of32_5x32);
-LPGEMM_MN_FRINGE_KERN1(bfloat16,int8_t,float,bf16s4f32of32_4x32);
-LPGEMM_MN_FRINGE_KERN1(bfloat16,int8_t,float,bf16s4f32of32_3x32);
-LPGEMM_MN_FRINGE_KERN1(bfloat16,int8_t,float,bf16s4f32of32_2x32);
-LPGEMM_MN_FRINGE_KERN1(bfloat16,int8_t,float,bf16s4f32of32_1x32);
-LPGEMM_MN_FRINGE_KERN1(bfloat16,int8_t,float,bf16s4f32of32_5x48);
-LPGEMM_MN_FRINGE_KERN1(bfloat16,int8_t,float,bf16s4f32of32_4x48);
-LPGEMM_MN_FRINGE_KERN1(bfloat16,int8_t,float,bf16s4f32of32_3x48);
-LPGEMM_MN_FRINGE_KERN1(bfloat16,int8_t,float,bf16s4f32of32_2x48);
-LPGEMM_MN_FRINGE_KERN1(bfloat16,int8_t,float,bf16s4f32of32_1x48);
-
-#define LPGEMM_MN_FRINGE_KERN2(A_type,B_type,C_type,LP_SFX) \
-void lpgemm_rowvar_ ## LP_SFX \
-     ( \
-       const dim_t         k0, \
-       const A_type*       a, \
-       const dim_t         rs_a, \
-       const dim_t         cs_a, \
-       const B_type*       b, \
-       const dim_t         rs_b, \
-       const dim_t         cs_b, \
-       float*             c, \
-       const dim_t         rs_c, \
-       const C_type        alpha, \
-       const C_type        beta, \
-       lpgemm_grp_post_op_attr  grp_post_ops_attr, \
-       lpgemm_post_op*     post_ops_list, \
-       lpgemm_post_op_attr post_ops_attr \
-     ) \
-
-LPGEMM_MN_FRINGE_KERN2(int8_t, int8_t, int32_t, s8s8s32os32_5x48_sym_quant);
-LPGEMM_MN_FRINGE_KERN2(int8_t, int8_t, int32_t, s8s8s32os32_4x48_sym_quant);
-LPGEMM_MN_FRINGE_KERN2(int8_t, int8_t, int32_t, s8s8s32os32_3x48_sym_quant);
-LPGEMM_MN_FRINGE_KERN2(int8_t, int8_t, int32_t, s8s8s32os32_2x48_sym_quant);
-LPGEMM_MN_FRINGE_KERN2(int8_t, int8_t, int32_t, s8s8s32os32_1x48_sym_quant);
-LPGEMM_MN_FRINGE_KERN2(int8_t, int8_t, int32_t, s8s8s32os32_5x32_sym_quant);
-LPGEMM_MN_FRINGE_KERN2(int8_t, int8_t, int32_t, s8s8s32os32_4x32_sym_quant);
-LPGEMM_MN_FRINGE_KERN2(int8_t, int8_t, int32_t, s8s8s32os32_3x32_sym_quant);
-LPGEMM_MN_FRINGE_KERN2(int8_t, int8_t, int32_t, s8s8s32os32_2x32_sym_quant);
-LPGEMM_MN_FRINGE_KERN2(int8_t, int8_t, int32_t, s8s8s32os32_1x32_sym_quant);
-LPGEMM_MN_FRINGE_KERN2(int8_t, int8_t, int32_t, s8s8s32os32_5x16_sym_quant);
-LPGEMM_MN_FRINGE_KERN2(int8_t, int8_t, int32_t, s8s8s32os32_4x16_sym_quant);
-LPGEMM_MN_FRINGE_KERN2(int8_t, int8_t, int32_t, s8s8s32os32_3x16_sym_quant);
-LPGEMM_MN_FRINGE_KERN2(int8_t, int8_t, int32_t, s8s8s32os32_2x16_sym_quant);
-LPGEMM_MN_FRINGE_KERN2(int8_t, int8_t, int32_t, s8s8s32os32_1x16_sym_quant);
-
-
-#define LPGEMM_MN_LT_NR0_FRINGE_KERN(A_type,B_type,C_type,LP_SFX) \
-void lpgemm_rowvar_ ## LP_SFX \
-     ( \
-       const dim_t         k0, \
-       const A_type*       a, \
-       const dim_t         rs_a, \
-       const dim_t         cs_a, \
-       const B_type*       b, \
-       const dim_t         rs_b, \
-       const dim_t         cs_b, \
-       C_type*             c, \
-       const dim_t         rs_c, \
-       const C_type        alpha, \
-       const C_type        beta, \
-       const dim_t         n0_rem, \
-       lpgemm_post_op*     post_ops_list, \
-       lpgemm_post_op_attr post_ops_attr \
-     ) \
-
-LPGEMM_MN_LT_NR0_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_5xlt16);
-LPGEMM_MN_LT_NR0_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_4xlt16);
-LPGEMM_MN_LT_NR0_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_3xlt16);
-LPGEMM_MN_LT_NR0_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_2xlt16);
-LPGEMM_MN_LT_NR0_FRINGE_KERN(uint8_t,int8_t,int32_t,u8s8s32o32_1xlt16);
-
-LPGEMM_MN_LT_NR0_FRINGE_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_5xlt16);
-LPGEMM_MN_LT_NR0_FRINGE_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_4xlt16);
-LPGEMM_MN_LT_NR0_FRINGE_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_3xlt16);
-LPGEMM_MN_LT_NR0_FRINGE_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_2xlt16);
-LPGEMM_MN_LT_NR0_FRINGE_KERN(bfloat16,bfloat16,float,bf16bf16f32of32_1xlt16);
-
-LPGEMM_MN_LT_NR0_FRINGE_KERN(int8_t,int8_t,int32_t,s8s8s32os32_5xlt16);
-LPGEMM_MN_LT_NR0_FRINGE_KERN(int8_t,int8_t,int32_t,s8s8s32os32_4xlt16);
-LPGEMM_MN_LT_NR0_FRINGE_KERN(int8_t,int8_t,int32_t,s8s8s32os32_3xlt16);
-LPGEMM_MN_LT_NR0_FRINGE_KERN(int8_t,int8_t,int32_t,s8s8s32os32_2xlt16);
-LPGEMM_MN_LT_NR0_FRINGE_KERN(int8_t,int8_t,int32_t,s8s8s32os32_1xlt16);
-
-LPGEMM_MN_LT_NR0_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_5xlt16);
-LPGEMM_MN_LT_NR0_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_4xlt16);
-LPGEMM_MN_LT_NR0_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_3xlt16);
-LPGEMM_MN_LT_NR0_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_2xlt16);
-LPGEMM_MN_LT_NR0_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_1xlt16);
-
-LPGEMM_MN_LT_NR0_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_5xlt16_np);
-LPGEMM_MN_LT_NR0_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_4xlt16_np);
-LPGEMM_MN_LT_NR0_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_3xlt16_np);
-LPGEMM_MN_LT_NR0_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_2xlt16_np);
-LPGEMM_MN_LT_NR0_FRINGE_KERN(float,float,float,f32f32f32of32_avx512_1xlt16_np);
-
-LPGEMM_MN_LT_NR0_FRINGE_KERN(float,float,float,f32f32f32of32_5xlt8);
-LPGEMM_MN_LT_NR0_FRINGE_KERN(float,float,float,f32f32f32of32_4xlt8);
-LPGEMM_MN_LT_NR0_FRINGE_KERN(float,float,float,f32f32f32of32_3xlt8);
-LPGEMM_MN_LT_NR0_FRINGE_KERN(float,float,float,f32f32f32of32_2xlt8);
-LPGEMM_MN_LT_NR0_FRINGE_KERN(float,float,float,f32f32f32of32_1xlt8);
-
-LPGEMM_MN_LT_NR0_FRINGE_KERN(float,float,float,f32f32f32of32_5xlt8_np);
-LPGEMM_MN_LT_NR0_FRINGE_KERN(float,float,float,f32f32f32of32_4xlt8_np);
-LPGEMM_MN_LT_NR0_FRINGE_KERN(float,float,float,f32f32f32of32_3xlt8_np);
-LPGEMM_MN_LT_NR0_FRINGE_KERN(float,float,float,f32f32f32of32_2xlt8_np);
-LPGEMM_MN_LT_NR0_FRINGE_KERN(float,float,float,f32f32f32of32_1xlt8_np);
-
-
-
-#define LPGEMM_MN_LT_NR0_FRINGE_KERN1(A_type,B_type,C_type,LP_SFX) \
-void lpgemm_rowvar_ ## LP_SFX \
-     ( \
-       const dim_t         k0, \
-       const A_type*       a, \
-       const dim_t         rs_a, \
-       const dim_t         cs_a, \
-       const B_type*       b, \
-       const dim_t         rs_b, \
-       const dim_t         cs_b, \
-       C_type*             c, \
-       const dim_t         rs_c, \
-       const C_type        alpha, \
-       const C_type        beta, \
-       const dim_t         n0_rem, \
-       lpgemm_post_op*     post_ops_list, \
-       lpgemm_post_op_attr post_ops_attr, \
-       lpgemm_pre_op_attr  pre_ops_attr \
-     ) \
-
-LPGEMM_MN_LT_NR0_FRINGE_KERN1(bfloat16,int8_t,float,bf16s4f32of32_5xlt16);
-LPGEMM_MN_LT_NR0_FRINGE_KERN1(bfloat16,int8_t,float,bf16s4f32of32_4xlt16);
-LPGEMM_MN_LT_NR0_FRINGE_KERN1(bfloat16,int8_t,float,bf16s4f32of32_3xlt16);
-LPGEMM_MN_LT_NR0_FRINGE_KERN1(bfloat16,int8_t,float,bf16s4f32of32_2xlt16);
-LPGEMM_MN_LT_NR0_FRINGE_KERN1(bfloat16,int8_t,float,bf16s4f32of32_1xlt16);
-
-#define LPGEMM_MN_LT_NR0_FRINGE_KERN2(A_type,B_type,C_type,LP_SFX) \
-void lpgemm_rowvar_ ## LP_SFX \
-     ( \
-       const dim_t         k0, \
-       const A_type*       a, \
-       const dim_t         rs_a, \
-       const dim_t         cs_a, \
-       const B_type*       b, \
-       const dim_t         rs_b, \
-       const dim_t         cs_b, \
-       float*             c, \
-       const dim_t         rs_c, \
-       const C_type        alpha, \
-       const C_type        beta, \
-       const dim_t         n0_rem, \
-       lpgemm_grp_post_op_attr  grp_post_ops_attr, \
-       lpgemm_post_op*     post_ops_list, \
-       lpgemm_post_op_attr post_ops_attr \
-     ) \
-
-LPGEMM_MN_LT_NR0_FRINGE_KERN2(int8_t,int8_t,int32_t,s8s8s32os32_5xlt16_sym_quant);
-LPGEMM_MN_LT_NR0_FRINGE_KERN2(int8_t,int8_t,int32_t,s8s8s32os32_4xlt16_sym_quant);
-LPGEMM_MN_LT_NR0_FRINGE_KERN2(int8_t,int8_t,int32_t,s8s8s32os32_3xlt16_sym_quant);
-LPGEMM_MN_LT_NR0_FRINGE_KERN2(int8_t,int8_t,int32_t,s8s8s32os32_2xlt16_sym_quant);
-LPGEMM_MN_LT_NR0_FRINGE_KERN2(int8_t,int8_t,int32_t,s8s8s32os32_1xlt16_sym_quant);
-
-#define LPGEMV_M_EQ1_KERN(A_type,B_type,C_type,LP_SFX) \
-void lpgemv_m_one_ ## LP_SFX \
-( \
-	const dim_t           n0, \
-	const dim_t           k, \
-	const A_type          *a, \
-	const dim_t           rs_a, \
-	const dim_t           cs_a, \
-	const AOCL_MEMORY_TAG mtag_a, \
-	const B_type          *b, \
-	dim_t                 rs_b, \
-	const dim_t           cs_b, \
-	const AOCL_MEMORY_TAG mtag_b, \
-	C_type                *c, \
-	const dim_t           rs_c, \
-	const dim_t           cs_c, \
-	const C_type          alpha, \
-	const C_type          beta, \
-	dim_t                 NR, \
-	const dim_t           KC, \
-	const dim_t           n_sub_updated, \
-	const dim_t           jc_cur_loop_rem, \
-	lpgemm_post_op        *post_op, \
-	lpgemm_post_op_attr   *post_op_attr \
-  ) \
-
-LPGEMV_M_EQ1_KERN(float, float, float,f32f32f32of32);
-LPGEMV_M_EQ1_KERN(float, float, float,f32f32f32of32_avx2);
-LPGEMV_M_EQ1_KERN(float, float, float,f32f32f32of32_avx512_256);
-LPGEMV_M_EQ1_KERN(bfloat16,bfloat16,float,bf16bf16f32of32);
-LPGEMV_M_EQ1_KERN(uint8_t,int8_t,int32_t,u8s8s32os32);
-LPGEMV_M_EQ1_KERN(int8_t,int8_t,int32_t,s8s8s32os32);
-
-
-#define LPGEMV_M_EQ1_KERN2(A_type,B_type,C_type,LP_SFX) \
-void lpgemv_m_one_ ## LP_SFX \
-( \
-	const dim_t           n0, \
-	const dim_t           k, \
-	const A_type          *a, \
-	const dim_t           rs_a, \
-	const dim_t           cs_a, \
-	const AOCL_MEMORY_TAG mtag_a, \
-	const B_type          *b, \
-	dim_t                 rs_b, \
-	const dim_t           cs_b, \
-	const AOCL_MEMORY_TAG mtag_b, \
-	float                 *c, \
-	const dim_t           rs_c, \
-	const dim_t           cs_c, \
-	const C_type          alpha, \
-	const C_type          beta, \
-	dim_t                 NR, \
-	const dim_t           KC, \
-	const dim_t           n_sub_updated, \
-	const dim_t           jc_cur_loop_rem, \
-    lpgemm_grp_post_op_attr  grp_post_ops_attr, \
-	lpgemm_post_op        *post_op, \
-	lpgemm_post_op_attr   *post_op_attr \
-  ) \
-
-LPGEMV_M_EQ1_KERN2(int8_t,int8_t,int32_t,s8s8s32os32_sym_quant);
-
-#define LPGEMV_N_EQ1_KERN(A_type,B_type,C_type,LP_SFX) \
-void lpgemv_n_one_ ## LP_SFX \
-( \
-	const dim_t           m0, \
-	const dim_t           k, \
-	const A_type          *a, \
-	const dim_t           rs_a, \
-	const dim_t           cs_a, \
-	const AOCL_MEMORY_TAG mtag_a, \
-	const B_type          *b, \
-	const dim_t           rs_b, \
-	const dim_t           cs_b, \
-	const AOCL_MEMORY_TAG mtag_b, \
-	C_type                *c, \
-	const dim_t           rs_c, \
-	const dim_t           cs_c, \
-	const C_type          alpha, \
-	const C_type          beta, \
-	const dim_t           MR, \
-	const dim_t           KC, \
-	lpgemm_post_op        *post_op, \
-	lpgemm_post_op_attr   *post_op_attr \
-) \
-
-LPGEMV_N_EQ1_KERN(float, float, float,f32f32f32of32);
-LPGEMV_N_EQ1_KERN(float, float, float,f32f32f32of32_avx2);
-LPGEMV_N_EQ1_KERN(float, float, float,f32f32f32of32_avx512_256);
-LPGEMV_N_EQ1_KERN(bfloat16, bfloat16, float,bf16bf16f32of32);
-LPGEMV_N_EQ1_KERN(uint8_t,int8_t,int32_t,u8s8s32os32);
-LPGEMV_N_EQ1_KERN(int8_t,int8_t,int32_t,s8s8s32os32);
-
-
-#define LPGEMV_N_EQ1_KERN2(A_type,B_type,C_type,LP_SFX) \
-void lpgemv_n_one_ ## LP_SFX \
-( \
-	const dim_t           m0, \
-	const dim_t           k, \
-	const A_type          *a, \
-	const dim_t           rs_a, \
-	const dim_t           cs_a, \
-	const AOCL_MEMORY_TAG mtag_a, \
-	const B_type          *b, \
-	const dim_t           rs_b, \
-	const dim_t           cs_b, \
-	const AOCL_MEMORY_TAG mtag_b, \
-	float                 *c, \
-	const dim_t           rs_c, \
-	const dim_t           cs_c, \
-	const C_type          alpha, \
-	const C_type          beta, \
-	const dim_t           MR, \
-	const dim_t           KC, \
-    lpgemm_grp_post_op_attr  grp_post_ops_attr, \
-	lpgemm_post_op        *post_op, \
-	lpgemm_post_op_attr   *post_op_attr \
-) \
-
-LPGEMV_N_EQ1_KERN2(int8_t,int8_t,int32_t,s8s8s32os32_sym_quant);
-
-#endif //BLIS_LPGEMM_KERN_H
-// end lpgemm_kernels.h
-// begin lpgemm_eltwise_ops_kernels.h
-
-
-#ifndef BLIS_LPGEMM_ELTWISE_OPS_KERN_H
-#define BLIS_LPGEMM_ELTWISE_OPS_KERN_H
-
-#define LPGEMM_ELTWISE_OPS_KERNEL(A_type,B_type,LP_SFX) \
-void lpgemm_eltwise_ops_kernel_ ## LP_SFX \
-     ( \
-       const dim_t         m0, \
-       const dim_t         n0, \
-       const A_type*       a, \
-       const dim_t         rs_a, \
-       const dim_t         cs_a, \
-       B_type*             b, \
-       const dim_t         rs_b, \
-       const dim_t         cs_b, \
-       lpgemm_post_op*     post_ops_list, \
-       lpgemm_post_op_attr post_ops_attr \
-     ) \
-
-LPGEMM_ELTWISE_OPS_KERNEL(bfloat16,float,bf16of32_6x64);
-LPGEMM_ELTWISE_OPS_KERNEL(float,float,f32of32_6x64);
-
-#define LPGEMM_ELTWISE_OPS_M_FRINGE_KERNEL(A_type,B_type,LP_SFX) \
-void lpgemm_eltwise_ops_kernel_ ## LP_SFX \
-     ( \
-       const dim_t         n0, \
-       const A_type*       a, \
-       const dim_t         rs_a, \
-       const dim_t         cs_a, \
-       B_type*             b, \
-       const dim_t         rs_b, \
-       const dim_t         cs_b, \
-       lpgemm_post_op*     post_ops_list, \
-       lpgemm_post_op_attr post_ops_attr \
-     ) \
-
-LPGEMM_ELTWISE_OPS_M_FRINGE_KERNEL(bfloat16,float,bf16of32_5x64);
-LPGEMM_ELTWISE_OPS_M_FRINGE_KERNEL(bfloat16,float,bf16of32_4x64);
-LPGEMM_ELTWISE_OPS_M_FRINGE_KERNEL(bfloat16,float,bf16of32_3x64);
-LPGEMM_ELTWISE_OPS_M_FRINGE_KERNEL(bfloat16,float,bf16of32_2x64);
-LPGEMM_ELTWISE_OPS_M_FRINGE_KERNEL(bfloat16,float,bf16of32_1x64);
-LPGEMM_ELTWISE_OPS_M_FRINGE_KERNEL(float,float,f32of32_5x64);
-LPGEMM_ELTWISE_OPS_M_FRINGE_KERNEL(float,float,f32of32_4x64);
-LPGEMM_ELTWISE_OPS_M_FRINGE_KERNEL(float,float,f32of32_3x64);
-LPGEMM_ELTWISE_OPS_M_FRINGE_KERNEL(float,float,f32of32_2x64);
-LPGEMM_ELTWISE_OPS_M_FRINGE_KERNEL(float,float,f32of32_1x64);
-
-#endif //BLIS_LPGEMM_ELTWISE_OPS_KERN_H
-// end lpgemm_eltwise_ops_kernels.h
-// begin lpgemm_utils_kernels.h
-
-
-#ifndef BLIS_LPGEMM_UTILS_KERN_H
-#define BLIS_LPGEMM_UTILS_KERN_H
-
-typedef void (*lpgemm_util_l1_op_f32_kernel_t)
-     (
-       const dim_t n,
-       float*     x,
-       const inc_t incx
-     );
-
-#define LPGEMM_UTIL_L1_OP_KERNEL(V_type,OP_type) \
-void lpgemm_util_ ## OP_type ## _kernel \
-     ( \
-       const dim_t n, \
-       V_type*     x, \
-       const inc_t incx \
-     ) \
-
-// AVX512
-LPGEMM_UTIL_L1_OP_KERNEL(float,f32_gelu_tanh_avx512);
-LPGEMM_UTIL_L1_OP_KERNEL(float,f32_gelu_erf_avx512);
-LPGEMM_UTIL_L1_OP_KERNEL(float,f32_softmax_avx512);
-
-// AVX2
-LPGEMM_UTIL_L1_OP_KERNEL(float,f32_gelu_tanh_avx2);
-LPGEMM_UTIL_L1_OP_KERNEL(float,f32_gelu_erf_avx2);
-LPGEMM_UTIL_L1_OP_KERNEL(float,f32_softmax_avx2);
-
-#endif //BLIS_LPGEMM_UTILS_KERN_H
-// end lpgemm_utils_kernels.h
-// begin lpgemm_pack_bf16.h
-
-
-#ifndef BLIS_GEMM_BF16_PACKB
-#define BLIS_GEMM_BF16_PACKB
-
-// begin aocl_bf16_type.h
-
-#ifndef AOCL_GEMM_HALF_PRECISION_TYPE_H
-#define AOCL_GEMM_HALF_PRECISION_TYPE_H
-
-typedef int16_t bfloat16;
-
-#endif // AOCL_GEMM_HALF_PRECISION_TYPE_H
-
-// end aocl_bf16_type.h
-
-BLIS_INLINE dim_t get_packb_bf16bf16f32of32_min_NR()
-{
-	// This is the minimum NR' required for use in bf16bf16f32 kernels. The idea
-	// here is that since k needs to be a multiple of 2 (BF16 instr), NR'=16
-	// results in total of 2 * NR' = 64 bytes to be loaded, which fits in 1 ZMM
-	// register. Thus the smallest n fringe kernel dimension has n=16, and thus
-	// any rounding for buffer sizes should be to 16.
-	return 16;
-}
-
-typedef void (*pack_f32bf16)
-  (
-       bfloat16*,
-       const float*,
-       const dim_t,
-       const dim_t,
-       const dim_t,
-       const dim_t,
-       dim_t*,
-       dim_t*
-  );
-
-typedef void (*pack_s4bf16)
-  (
-    bfloat16 *,
-    const int8_t *,
-    const dim_t,
-    const dim_t,
-    dim_t *,
-    dim_t *,
-    lpgemm_pre_op_attr
-  );
-
-typedef void (*pack_bf16)
-     (
-       bfloat16*,
-       const bfloat16*,
-       const dim_t,
-       const dim_t,
-       const dim_t,
-       const dim_t,
-       dim_t*,
-       dim_t*
-     );
-
-typedef void (*unpack_bf16)
-     (
-       const bfloat16*,
-       bfloat16*,
-       const dim_t,
-       const dim_t,
-       const dim_t,
-       const dim_t
-     );
-
-typedef void (*unpack_bf16f32)
-     (
-       const bfloat16*,
-       float*,
-       const dim_t,
-       const dim_t,
-       const dim_t,
-       const dim_t
-     );
-
-
-typedef void (*pack_s4)
-     (
-       int8_t*,
-       const int8_t*,
-       const dim_t,
-       const dim_t,
-       const dim_t,
-       const dim_t,
-       dim_t*,
-       dim_t*,
-       lpgemm_pre_op*,
-       AOCL_MATRIX_TYPE
-     );
-
-void packb_mxp_nr64_f32obf16
-    (
-      bfloat16 *pack_b_buffer_bf16bf16f32of32,
-      const float *b,
-      const dim_t rs_b,
-      const dim_t cs_b,
-      const dim_t NC,
-      const dim_t KC,
-      dim_t *rs_p,
-      dim_t *cs_p
-    );
-
-void packb_nr64_bf16bf16f32of32
-     (
-       bfloat16*       pack_b_buffer_bf16bf16f32of32,
-       const bfloat16* b,
-       const dim_t     rs_b,
-       const dim_t     cs_b,
-       const dim_t     NC,
-       const dim_t     KC,
-       dim_t*          rs_p,
-       dim_t*          cs_p
-     );
-
-void packb_nr64_bf16s4f32of32
-     (
-       int8_t*       pack_b_buffer,
-       const int8_t* b,
-       const dim_t   rs_b,
-       const dim_t   cs_b,
-       const dim_t   NC,
-       const dim_t   KC,
-       dim_t*        rs_p,
-       dim_t*        cs_p,
-      lpgemm_pre_op* pre_op,
-      AOCL_MATRIX_TYPE mtag
-     );
-
-void packsclb_nr64_bf16s4f32of32
-    (
-      bfloat16* packb_bf16,
-      const int8_t* b,
-      const dim_t NC,
-      const dim_t KC,
-      dim_t *rs_p,
-      dim_t *cs_p,
-      lpgemm_pre_op_attr pre_ops_attr
-    );
-
-void packa_mr16_bf16bf16f32of32
-     (
-       bfloat16* pack_a_buffer,
-       const bfloat16* a,
-       const dim_t rs_a,
-       const dim_t cs_a,
-       const dim_t MC,
-       const dim_t KC,
-       dim_t* rs_p,
-       dim_t* cs_p
-     );
-
-void unpackb_nr64_bf16bf16f32of32
-     (
-        const bfloat16* unpack_b_buffer_bf16bf16f32of32,
-        bfloat16*       b,
-        const dim_t     NC,
-        const dim_t     KC,
-        dim_t           rs_b,
-        dim_t           cs_b
-      );
-
-void unpackb_nr64_bf16_f32
-    (
-      const bfloat16* b,
-      float*          unpack_b_buffer,
-      const dim_t	    KC,
-      const dim_t     NC,
-      dim_t           rs_b,
-      dim_t           cs_b
-    );
-
-void cvt_bf16_f32(
-    float*	      cvt_buffer,
-    const bfloat16* a,
-    const dim_t     rs_a,
-    const dim_t     cs_a,
-    const dim_t     MC,
-    const dim_t     KC,
-    const dim_t      rs_p,
-    const dim_t      cs_p
-  );
-
-// Optimized GEMV conversion for true K=1 matrices with contiguous output
-void cvt_bf16_f32_gemv_row_major(
-    float*          cvt_buffer,
-    const bfloat16* a,
-    const dim_t     rs_a,
-    const dim_t     MC
-  );
-
-// Optimized GEMV unpacking for true N=1 reordered matrices (contiguous storage)
-void
-unpackb_nr64_bf16_f32_gemv(
-    const bfloat16* b,
-    float*          unpack_b_buffer,
-    const dim_t     KC
-  );
-
-
-#endif //BLIS_GEMM_BF16_PACKB
-// end lpgemm_pack_bf16.h
-// begin lpgemm_packa.h
-
-
-#ifndef BLIS_GEMM_INT8_PACKA
-#define BLIS_GEMM_INT8_PACKA
-
-// The strides needs to be updated based on the m_fringe value to account
-// for different schemas used to pack A fringe cases.
-BLIS_INLINE void get_packa_strides_mfringe_u8s8s32os32
-     (
-       const dim_t rs,
-       const dim_t cs,
-       dim_t* rs_use,
-       dim_t* cs_use,
-       dim_t MR,
-       dim_t m_fringe
-     )
-{
-	// Only applicable for row major packing.
-	if ( ( rs != 1 ) && ( cs == 1 ) && ( ( *cs_use ) > MR ))
-	{
-		( *rs_use ) = 4;
-		( *cs_use ) = ( ( *cs_use ) / MR ) * m_fringe;
-	}
-}
-
-typedef void (*packa_s32)
-     (
-       uint8_t*,
-       const uint8_t*,
-       const dim_t,
-       const dim_t,
-       const dim_t,
-       const dim_t,
-       dim_t*,
-       dim_t*
-     );
-
-void packa_u8s8s32os32
-     (
-       uint8_t*       pack_a_buffer_u8s8s32o32,
-       const uint8_t* a,
-       const dim_t    rs,
-       const dim_t    cs,
-       const dim_t    MC,
-       const dim_t    KC,
-       dim_t*         rs_a,
-       dim_t*         cs_a
-     );
-
-#endif //BLIS_GEMM_INT8_PACKA
-// end lpgemm_packa.h
-// begin lpgemm_packb.h
-
-
-#ifndef BLIS_GEMM_INT8_PACKB
-#define BLIS_GEMM_INT8_PACKB
-
-BLIS_INLINE dim_t get_packb_u8s8s32o32_min_NR()
-{
-	// This is the minimum NR' required for use in u8s8s32 kernels. The idea
-	// here is that since k needs to be a multiple of 4 (VNNI instr), NR'=16
-	// results in total of 4 * NR' = 64 bytes to be loaded, which fits in 1 ZMM
-	// register. Thus the smallest n fringe kernel dimension has n=16, and thus
-	// any rounding for buffer sizes should be to 16.
-	return 16;
-}
-
-typedef void (*packb_s32)
-     (
-       int8_t*,
-       const int8_t*,
-       const dim_t,
-       const dim_t,
-       const dim_t,
-       const dim_t,
-       dim_t*,
-       dim_t*
-     );
-
-void packb_nr64_u8s8s32o32
-     (
-       int8_t*       pack_b_buffer_u8s8s32o32,
-       const int8_t* b,
-       const dim_t   rs_b,
-       const dim_t   cs_b,
-       const dim_t   NC,
-       const dim_t   KC,
-       dim_t*        rs_p,
-       dim_t*        cs_p
-     );
-
-void packb_nr64_u8s4s32o32
-     (
-       int8_t*       pack_b_buffer_u8s8s32o32,
-       const int8_t* b,
-       const dim_t   rs_b,
-       const dim_t   cs_b,
-       const dim_t   NC,
-       const dim_t   KC,
-       dim_t*        rs_p,
-       dim_t*        cs_p
-     );
-
-#endif //BLIS_GEMM_INT8_PACKB
-// end lpgemm_packb.h
-// begin lpgemm_packa_s8.h
-
-
-#ifndef BLIS_GEMM_INT8_PACKA_S8
-#define BLIS_GEMM_INT8_PACKA_S8
-
-typedef void (*packa_s32_s8)
-     (
-       int8_t*,
-       const int8_t*,
-       const dim_t,
-       const dim_t,
-       const dim_t,
-       dim_t*,
-       dim_t*
-     );
-
-void packa_k64_s8s8s32os32
-     (
-       int8_t*       pack_a_buffer_s8s8s32o32,
-       const int8_t* a,
-       const dim_t    lda,
-       const dim_t    MC,
-       const dim_t    KC,
-       dim_t*         rs_a,
-       dim_t*         cs_a
-     );
-
-#endif //BLIS_GEMM_INT8_PACKA_S8
-
-// end lpgemm_packa_s8.h
-// begin lpgemm_packb_s8.h
-
-
-#ifndef BLIS_GEMM_INT8_PACKB_S8
-#define BLIS_GEMM_INT8_PACKB_S8
-
-BLIS_INLINE dim_t get_packb_s8s8s32o32_min_NR()
-{
-	// This is the minimum NR' required for use in u8s8s32 kernels. The idea
-	// here is that since k needs to be a multiple of 4 (VNNI instr), NR'=16
-	// results in total of 4 * NR' = 64 bytes to be loaded, which fits in 1 ZMM
-	// register. Thus the smallest n fringe kernel dimension has n=16, and thus
-	// any rounding for buffer sizes should be to 16.
-	return 16;
-}
-
-typedef void (*packb_s32_s8)
-     (
-       int8_t*,
-       int32_t*,
-       const int8_t*,
-       const dim_t,
-       const dim_t,
-       const dim_t,
-       const dim_t,
-       dim_t*,
-       dim_t*
-     );
-
-void packb_nr64_s8s8s32os32
-     (
-       int8_t*       pack_b_buffer_s8s8s32o32,
-       int32_t*      pack_b_column_sum,
-       const int8_t* b,
-       const dim_t   rs_b,
-       const dim_t   cs_b,
-       const dim_t   NC,
-       const dim_t   KC,
-       dim_t*        rs_p,
-       dim_t*        cs_p
-     );
-
-#endif //BLIS_GEMM_INT8_PACKB_S8
-
-// end lpgemm_packb_s8.h
-// begin lpgemm_pack_f32.h
-
-#ifndef BLIS_GEMM_F32_PACKAB
-#define BLIS_GEMM_F32_PACKAB
-
-void packa_mr16_f32f32f32of32_col_major
-    (
-      float*	      pack_a_buffer,
-      const float*    a,
-      const dim_t     rs_a,
-      const dim_t     cs_a,
-      const dim_t     MC,
-      const dim_t     KC,
-      dim_t*          rs_p,
-      dim_t*          cs_p
-    );
-
-    void packa_mr8_f32f32f32of32_col_major
-    (
-      float*	      pack_a_buffer,
-      const float*    a,
-      const dim_t     rs_a,
-      const dim_t     cs_a,
-      const dim_t     MC,
-      const dim_t     KC,
-      dim_t*          rs_p,
-      dim_t*          cs_p
-    );
-
-void packa_mr6_f32f32f32of32_avx512
-     (
-       float*       pack_a_buf,
-       const float* a,
-       const dim_t  rs,
-       const dim_t  cs,
-       const dim_t  MC,
-       const dim_t  KC,
-       dim_t*       rs_a,
-       dim_t*       cs_a
-     );
-
-void packa_mr6_f32f32f32of32_avx2
-     (
-       float*       pack_a_buf,
-       const float* a,
-       const dim_t  rs,
-       const dim_t  cs,
-       const dim_t  MC,
-       const dim_t  KC,
-       dim_t*       rs_a,
-       dim_t*       cs_a
-     );
-
-typedef void (*lpgemm_pack_f32)
-     (
-       float*,
-       const float*,
-       const dim_t,
-       const dim_t,
-       const dim_t,
-       const dim_t,
-       dim_t*,
-       dim_t*
-     );
-
-void packb_nr64_f32f32f32of32
-     (
-       float*       pack_b_buffer,
-       const float* b,
-       const dim_t  rs_b,
-       const dim_t  cs_b,
-       const dim_t  NC,
-       const dim_t  KC,
-       dim_t*       rs_p,
-       dim_t*       cs_p
-     );
-
-void packb_nr16_f32f32f32of32
-     (
-       float*       pack_b_buffer,
-       const float* b,
-       const dim_t  rs_b,
-       const dim_t  cs_b,
-       const dim_t  NC,
-       const dim_t  KC,
-       dim_t*       rs_p,
-       dim_t*       cs_p
-     );
-
-#endif //BLIS_GEMM_F32_PACKAB
-
-
-// end lpgemm_pack_f32.h
-// begin lpgemm_jit_typedefs.h
-
-
-#ifndef JIT_TYPEDEFS_H
-#define JIT_TYPEDEFS_H
-
-typedef struct
-{
-    bool m_loop;
-    bool alpha_scale;
-    int beta_scale;
-    dim_t MR;
-    dim_t NR;
-    bool generate_mask;
-} lpgemm_jit_inputs_t;
-
-typedef struct {
-    uint64_t m;
-    uint64_t n;
-    uint64_t k;
-    uint64_t rs_a;
-    uint64_t cs_a;
-    uint64_t rs_b;
-    uint64_t cs_b;
-    uint64_t rs_c;
-    uint64_t cs_c;
-    bfloat16* a;
-    bfloat16* b;
-    float*    c;
-    uint64_t ps_a2;
-    uint64_t m_iter;
-    uint64_t k_iter_before_prefetch;
-    uint64_t k_iter_after_prefetch;
-    uint64_t k_left;
-    float* alpha;
-    float* beta;
-    uint32_t mask16;
-    uint16_t mask32;
-  #ifdef BPREFETCH_JIT
-    uint64_t bprefetch_dist;
-  #endif
-} lpgemm_jit_params_t;
-
-typedef enum{
-    BLIS_BETA_ZERO = 0,
-    BLIS_BETA_ONE  = 1,
-    BLIS_BETA_MINUS_ONE = 2,
-    BLIS_BETA_GEN  = 3
-} beta_val;
-#endif
-// end lpgemm_jit_typedefs.h
-#ifdef LPGEMM_BF16_JIT
-// begin lpgemm_jit_c_connector.h
-
-
-#ifndef LIBJIT_C_CONNECTOR_H
-#define LIBJIT_C_CONNECTOR_H
-
-// skipped #include "blis.h" 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
-BLIS_EXPORT_ADDON void get_jit_kernel( lpgemm_jit_inputs_t* params,
-                                       void* buffer,
-                                       dim_t bufferSize
-                                     );
-
-BLIS_EXPORT_ADDON void* get_jit_code( lpgemm_jit_inputs_t *params );
-BLIS_EXPORT_ADDON dim_t get_kernel_size( lpgemm_jit_inputs_t *params );
-
-#ifdef __cplusplus
-}
-#endif
-
-#endif
-// end lpgemm_jit_c_connector.h
-#endif
-#endif // BLIS_ADDON_LPGEMM
-// end aocl_gemm.h
 
 
 #endif
@@ -52694,6 +49981,12 @@ INSERT_GENTPROT_BLAS( amin )
 #endif
 
 #if 0
+#define BLIS_ENABLE_AOCL_ALLOC
+#else
+#define BLIS_DISABLE_AOCL_ALLOC
+#endif
+
+#if 0
 #define BLIS_ENABLE_MEM_TRACING
 #else
 #define BLIS_DISABLE_MEM_TRACING
@@ -53227,7 +50520,7 @@ INSERT_GENTPROT_BLAS( amin )
 // linking by external applications. BLIS annotates all function prototypes that
 // are meant to be "public" with BLIS_EXPORT_BLIS (with BLIS_EXPORT_BLAS playing
 // a similar role for BLAS compatibility routines). Which symbols are exported
-// is controlled by the default symbol visibility, as specifed by the gcc option
+// is controlled by the default symbol visibility, as specified by the gcc option
 // -fvisibility=[default|hidden]. The default for this option is 'default', or,
 // "public", which, if allowed to stand, causes all symbols in BLIS to be
 // linkable from the outside. But when compiling with -fvisibility=hidden, all
@@ -53851,7 +51144,7 @@ typedef enum
 {
 	BLIS_ADDV_KER  = 0,
 	BLIS_AMAXV_KER,
-    BLIS_AMINV_KER,
+	BLIS_AMINV_KER,
 	BLIS_AXPBYV_KER,
 	BLIS_AXPYV_KER,
 	BLIS_COPYV_KER,
@@ -53923,6 +51216,7 @@ typedef enum
 	BLIS_PACKM_30XK_KER = 30,
 	BLIS_PACKM_31XK_KER = 31,
 	BLIS_PACKM_32XK_KER = 32,
+	BLIS_PACKM_48XK_KER = 48,
 
 	BLIS_UNPACKM_0XK_KER  = 0,
 	BLIS_UNPACKM_1XK_KER  = 1,
@@ -53959,7 +51253,7 @@ typedef enum
 
 } l1mkr_t;
 
-#define BLIS_NUM_PACKM_KERS   33
+#define BLIS_NUM_PACKM_KERS   49
 #define BLIS_NUM_UNPACKM_KERS 32
 
 
@@ -54214,6 +51508,22 @@ typedef enum
 	BLIS_NUM_ARCHS
 
 } arch_t;
+
+// -- ISA capability tier type --
+
+// Coarse SIMD capability tiers used for x86 Zen-family kernel dispatch.
+// Ordered by capability (higher = strictly more capable) so callers may
+// compare with < / > if desired. Mapping from arch_t to a tier is
+// centralized in bli_arch_isa_tier() (see bli_arch.h); do NOT scatter
+// raw arch_t comparisons across kernel files.
+
+typedef enum
+{
+	BLIS_ISA_TIER_GENERIC = 0,  // reference path (no Zen SIMD kernel)
+	BLIS_ISA_TIER_AVX2,         // AVX2 + FMA3 (zen, zen2, zen3)
+	BLIS_ISA_TIER_AVX512        // AVX-512     (zen4, zen5, zen6, ...)
+
+} isa_tier_t;
 
 typedef enum
 {
@@ -55863,6 +53173,25 @@ BLIS_EXPORT_BLAS void cblas_dgemm_compute(enum CBLAS_ORDER Order,
                  double beta, double* C, f77_int ldc);
 
 
+
+BLIS_EXPORT_BLAS void cblas_simatcopy(enum CBLAS_ORDER Order, enum CBLAS_TRANSPOSE Trans,
+                 f77_int rows, f77_int cols, float alpha, float* a, f77_int lda, f77_int ldb);
+BLIS_EXPORT_BLAS void cblas_dimatcopy(enum CBLAS_ORDER Order, enum CBLAS_TRANSPOSE Trans,
+                 f77_int rows, f77_int cols, double alpha, double* a, f77_int lda, f77_int ldb);
+BLIS_EXPORT_BLAS void cblas_cimatcopy(enum CBLAS_ORDER Order, enum CBLAS_TRANSPOSE Trans,
+                 f77_int rows, f77_int cols, const void* alpha, void* a, f77_int lda, f77_int ldb);
+BLIS_EXPORT_BLAS void cblas_zimatcopy(enum CBLAS_ORDER Order, enum CBLAS_TRANSPOSE Trans,
+                 f77_int rows, f77_int cols, const void* alpha, void* a, f77_int lda, f77_int ldb);
+
+BLIS_EXPORT_BLAS void cblas_somatcopy(enum CBLAS_ORDER Order, enum CBLAS_TRANSPOSE Trans,
+                 f77_int rows, f77_int cols, float alpha, const float* a, f77_int lda, float* b, f77_int ldb);
+BLIS_EXPORT_BLAS void cblas_domatcopy(enum CBLAS_ORDER Order, enum CBLAS_TRANSPOSE Trans,
+                 f77_int rows, f77_int cols, double alpha, const double* a, f77_int lda, double* b, f77_int ldb);
+BLIS_EXPORT_BLAS void cblas_comatcopy(enum CBLAS_ORDER Order, enum CBLAS_TRANSPOSE Trans,
+                 f77_int rows, f77_int cols, const void* alpha, const void* a, f77_int lda, void* b, f77_int ldb);
+BLIS_EXPORT_BLAS void cblas_zomatcopy(enum CBLAS_ORDER Order, enum CBLAS_TRANSPOSE Trans,
+                 f77_int rows, f77_int cols, const void* alpha, const void* a, f77_int lda, void* b, f77_int ldb);
+
 #ifdef __cplusplus
 }
 #endif
@@ -56612,6 +53941,11 @@ void AOCL_DTL_log_gemm_compute_sizes(int8 loglevel,
 
 // Level-2 Logging
 
+void AOCL_DTL_log_gemv_stats(int8 loglevel,
+                            char dt_type,
+                            const f77_int m,
+                            const f77_int n);
+
 void AOCL_DTL_log_gemv_sizes(int8 loglevel,
                              char dt_type,
                              const f77_char transa,
@@ -56638,6 +53972,11 @@ void AOCL_DTL_log_ger_sizes(int8 loglevel,
                             const char* function_name,
                             int line
                            );
+
+void AOCL_DTL_log_ger_stats(int8 loglevel,
+                            char dt_type,
+                            const f77_int m,
+                            const f77_int n);
 
 void AOCL_DTL_log_hemv_sizes(int8 loglevel,
                              char dt_type,
@@ -57187,6 +54526,14 @@ void AOCL_DTL_log_matcopy2_sizes(int8 loglevel,
 
 // Level-2 Macros
 
+#define AOCL_DTL_LOG_GEMV_STATS(loglevel, dt_type, m, n)    \
+    if (tlIsLoggingEnabled) \
+        AOCL_DTL_log_gemv_stats(loglevel, dt_type, m, n);
+
+#define AOCL_DTL_LOG_GER_STATS(loglevel, dt_type, m, n)    \
+    if (tlIsLoggingEnabled) \
+        AOCL_DTL_log_ger_stats(loglevel, dt_type, m, n);
+
 #define AOCL_DTL_LOG_GEMV_INPUTS(loglevel, dt_type, transa, m, n, alp, lda, incx, beta, incy) \
     if (tlIsLoggingEnabled) \
         AOCL_DTL_log_gemv_sizes(loglevel, dt_type, transa, m, n, alp, lda, incx, beta, incy, __FILE__,\
@@ -57435,7 +54782,11 @@ void AOCL_DTL_log_matcopy2_sizes(int8 loglevel,
 
 // Level-2 Macros
 
+#define AOCL_DTL_LOG_GEMV_STATS(loglevel, dt_type, m, n)
+
 #define AOCL_DTL_LOG_GEMV_INPUTS(loglevel, dt_type, transa, m, n, alp, lda, incx, beta, incy)
+
+#define AOCL_DTL_LOG_GER_STATS(loglevel, dt_type, m, n)
 
 #define AOCL_DTL_LOG_GER_INPUTS(loglevel, dt_type, m, n, alpha, incx, incy, lda)
 

@@ -126,6 +126,24 @@ da_status da_switch_order_in_place_s(da_order order_X_in, da_int n_rows, da_int 
  */
 da_status da_get_arch_info(da_int *len, char *arch, char *ns);
 
+/** hidden doc {
+ * \brief Query whether half precision (FP16) mixed precision is available.
+ *
+ * Reports whether the library can actually run its _Float16 mixed-precision code
+ * paths on this system. This is true only when the dispatched architecture object
+ * was compiled with AVX-512-FP16 support AND the running CPU advertises the
+ * AVX-512-FP16 feature via CPUID. It is independent of the Zen generation label,
+ * so it reports correctly on capable non-AMD hardware as well.
+ *
+ * Note: This function is targeted to debugging and testing the library.
+ *
+ * \param[out] available set to 1 if FP16 mixed precision is available, 0 otherwise.
+ * \return \ref da_status. The function returns:
+ * - \ref da_status_success - operation completed successfully.
+ * - \ref da_status_invalid_pointer - \p available was NULL.
+ */
+da_status da_check_fp16_available(da_int *available);
+
 /** \{
  * \brief Splits input matrix into train and test matrices.
  *
@@ -196,6 +214,21 @@ da_status da_get_shuffled_indices_s(da_int m, da_int seed, da_int train_size,
 da_status da_get_shuffled_indices_d(da_int m, da_int seed, da_int train_size,
                                     da_int test_size, da_int fp_precision,
                                     const double *classes, da_int *shuffle_array);
+
+/**
+ * \brief Print the metadata of a serialized model file.
+ *
+ * Reads the metadata header from a previously saved model file and prints
+ * its contents to standard output. No model is loaded into memory.
+ *
+ * \param[in] filename path to the serialized model file. Constraint: \p filename must not be \p null.
+ * \return \ref da_status. The function returns:
+ * - \ref da_status_success - the operation was successfully completed.
+ * - \ref da_status_invalid_pointer - \p filename was \p null.
+ * - \ref da_status_io_error - the file could not be opened or read.
+ * - \ref da_status_invalid_file_data - the file was empty or corrupted.
+ */
+da_status da_print_model_metadata(const char *filename);
 
 /**
  * @brief returns a char* array describing the da_int integer used by the library

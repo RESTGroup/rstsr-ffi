@@ -23,6 +23,16 @@
 
 #include "mkl_types.h"
 
+#define MKL_GEMMT_DEPRECATION_MSG "'cblas_{s,d,c,z}gemmt_64' will be removed in the oneMKL 2029.0 release. Use 'cblas_{s,d,c,z}gemmtr_64' instead."
+
+#if defined(__GNUC__)
+#define MKL_GEMMT_DEPRECATED __attribute__((deprecated(MKL_GEMMT_DEPRECATION_MSG)))
+#elif defined(_MSC_VER)
+#define MKL_GEMMT_DEPRECATED __declspec(deprecated(MKL_GEMMT_DEPRECATION_MSG))
+#else
+#define MKL_GEMMT_DEPRECATED
+#endif
+
 #ifdef __cplusplus
 #if __cplusplus > 199711L
 #define NOTHROW noexcept
@@ -525,12 +535,18 @@ void cblas_sgemm_batch_strided_64(const CBLAS_LAYOUT Layout, const CBLAS_TRANSPO
                                   const float *B, const MKL_INT64 ldb, const MKL_INT64 strideb,
                                   const float beta, float *C, const MKL_INT64 ldc, const MKL_INT64 stridec,
                                   const MKL_INT64 batch_size) NOTHROW;
-void cblas_sgemmt_64(const CBLAS_LAYOUT Layout, const CBLAS_UPLO Uplo,
-                     const CBLAS_TRANSPOSE TransA, const CBLAS_TRANSPOSE TransB,
-                     const MKL_INT64 N, const MKL_INT64 K,
-                     const float alpha, const float *A, const MKL_INT64 lda,
-                     const float *B, const MKL_INT64 ldb, const float beta,
-                     float *C, const MKL_INT64 ldc) NOTHROW;
+MKL_GEMMT_DEPRECATED void cblas_sgemmt_64(const CBLAS_LAYOUT Layout, const CBLAS_UPLO Uplo,
+                                          const CBLAS_TRANSPOSE TransA, const CBLAS_TRANSPOSE TransB,
+                                          const MKL_INT64 N, const MKL_INT64 K,
+                                          const float alpha, const float *A, const MKL_INT64 lda,
+                                          const float *B, const MKL_INT64 ldb, const float beta,
+                                          float *C, const MKL_INT64 ldc) NOTHROW;
+void cblas_sgemmtr_64(const CBLAS_LAYOUT Layout, const CBLAS_UPLO Uplo,
+                      const CBLAS_TRANSPOSE TransA, const CBLAS_TRANSPOSE TransB,
+                      const MKL_INT64 N, const MKL_INT64 K,
+                      const float alpha, const float *A, const MKL_INT64 lda,
+                      const float *B, const MKL_INT64 ldb, const float beta,
+                      float *C, const MKL_INT64 ldc) NOTHROW;
 void cblas_ssymm_64(const CBLAS_LAYOUT Layout, const CBLAS_SIDE Side,
                     const CBLAS_UPLO Uplo, const MKL_INT64 M, const MKL_INT64 N,
                     const float alpha, const float *A, const MKL_INT64 lda,
@@ -610,12 +626,18 @@ void cblas_dgemm_batch_strided_64(const CBLAS_LAYOUT Layout, const CBLAS_TRANSPO
                                   const double *B, const MKL_INT64 ldb, const MKL_INT64 strideb,
                                   const double beta, double *C, const MKL_INT64 ldc, const MKL_INT64 stridec,
                                   const MKL_INT64 batch_size) NOTHROW;
-void cblas_dgemmt_64(const CBLAS_LAYOUT Layout, const CBLAS_UPLO Uplo,
-                     const CBLAS_TRANSPOSE TransA, const CBLAS_TRANSPOSE TransB,
-                     const MKL_INT64 N, const MKL_INT64 K,
-                     const double alpha, const double *A, const MKL_INT64 lda,
-                     const double *B, const MKL_INT64 ldb, const double beta,
-                     double *C, const MKL_INT64 ldc) NOTHROW;
+MKL_GEMMT_DEPRECATED void cblas_dgemmt_64(const CBLAS_LAYOUT Layout, const CBLAS_UPLO Uplo,
+                                          const CBLAS_TRANSPOSE TransA, const CBLAS_TRANSPOSE TransB,
+                                          const MKL_INT64 N, const MKL_INT64 K,
+                                          const double alpha, const double *A, const MKL_INT64 lda,
+                                          const double *B, const MKL_INT64 ldb, const double beta,
+                                          double *C, const MKL_INT64 ldc) NOTHROW;
+void cblas_dgemmtr_64(const CBLAS_LAYOUT Layout, const CBLAS_UPLO Uplo,
+                      const CBLAS_TRANSPOSE TransA, const CBLAS_TRANSPOSE TransB,
+                      const MKL_INT64 N, const MKL_INT64 K,
+                      const double alpha, const double *A, const MKL_INT64 lda,
+                      const double *B, const MKL_INT64 ldb, const double beta,
+                      double *C, const MKL_INT64 ldc) NOTHROW;
 void cblas_dsymm_64(const CBLAS_LAYOUT Layout, const CBLAS_SIDE Side,
                     const CBLAS_UPLO Uplo, const MKL_INT64 M, const MKL_INT64 N,
                     const double alpha, const double *A, const MKL_INT64 lda,
@@ -713,12 +735,18 @@ void cblas_cgemm3m_batch_strided_64(const CBLAS_LAYOUT Layout, const CBLAS_TRANS
                                   const void *B, const MKL_INT64 ldb, const MKL_INT64 strideb,
                                   const void *beta, void *C, const MKL_INT64 ldc, const MKL_INT64 stridec,
                                   const MKL_INT64 batch_size) NOTHROW;
-void cblas_cgemmt_64(const CBLAS_LAYOUT Layout, const CBLAS_UPLO Uplo,
-                     const CBLAS_TRANSPOSE TransA, const CBLAS_TRANSPOSE TransB,
-                     const MKL_INT64 N, const MKL_INT64 K,
-                     const void *alpha, const void *A, const MKL_INT64 lda,
-                     const void *B, const MKL_INT64 ldb, const void *beta,
-                     void *C, const MKL_INT64 ldc) NOTHROW;
+MKL_GEMMT_DEPRECATED void cblas_cgemmt_64(const CBLAS_LAYOUT Layout, const CBLAS_UPLO Uplo,
+                                          const CBLAS_TRANSPOSE TransA, const CBLAS_TRANSPOSE TransB,
+                                          const MKL_INT64 N, const MKL_INT64 K,
+                                          const void *alpha, const void *A, const MKL_INT64 lda,
+                                          const void *B, const MKL_INT64 ldb, const void *beta,
+                                          void *C, const MKL_INT64 ldc) NOTHROW;
+void cblas_cgemmtr_64(const CBLAS_LAYOUT Layout, const CBLAS_UPLO Uplo,
+                      const CBLAS_TRANSPOSE TransA, const CBLAS_TRANSPOSE TransB,
+                      const MKL_INT64 N, const MKL_INT64 K,
+                      const void *alpha, const void *A, const MKL_INT64 lda,
+                      const void *B, const MKL_INT64 ldb, const void *beta,
+                      void *C, const MKL_INT64 ldc) NOTHROW;
 void cblas_csymm_64(const CBLAS_LAYOUT Layout, const CBLAS_SIDE Side,
                     const CBLAS_UPLO Uplo, const MKL_INT64 M, const MKL_INT64 N,
                     const void *alpha, const void *A, const MKL_INT64 lda,
@@ -816,12 +844,18 @@ void cblas_zgemm3m_batch_strided_64(const CBLAS_LAYOUT Layout, const CBLAS_TRANS
                                   const void *B, const MKL_INT64 ldb, const MKL_INT64 strideb,
                                   const void *beta, void *C, const MKL_INT64 ldc, const MKL_INT64 stridec,
                                   const MKL_INT64 batch_size) NOTHROW;
-void cblas_zgemmt_64(const CBLAS_LAYOUT Layout, const CBLAS_UPLO Uplo,
-                     const CBLAS_TRANSPOSE TransA, const CBLAS_TRANSPOSE TransB,
-                     const MKL_INT64 N, const MKL_INT64 K,
-                     const void *alpha, const void *A, const MKL_INT64 lda,
-                     const void *B, const MKL_INT64 ldb, const void *beta,
-                     void *C, const MKL_INT64 ldc) NOTHROW;
+MKL_GEMMT_DEPRECATED void cblas_zgemmt_64(const CBLAS_LAYOUT Layout, const CBLAS_UPLO Uplo,
+                                          const CBLAS_TRANSPOSE TransA, const CBLAS_TRANSPOSE TransB,
+                                          const MKL_INT64 N, const MKL_INT64 K,
+                                          const void *alpha, const void *A, const MKL_INT64 lda,
+                                          const void *B, const MKL_INT64 ldb, const void *beta,
+                                          void *C, const MKL_INT64 ldc) NOTHROW;
+void cblas_zgemmtr_64(const CBLAS_LAYOUT Layout, const CBLAS_UPLO Uplo,
+                      const CBLAS_TRANSPOSE TransA, const CBLAS_TRANSPOSE TransB,
+                      const MKL_INT64 N, const MKL_INT64 K,
+                      const void *alpha, const void *A, const MKL_INT64 lda,
+                      const void *B, const MKL_INT64 ldb, const void *beta,
+                      void *C, const MKL_INT64 ldc) NOTHROW;
 void cblas_zsymm_64(const CBLAS_LAYOUT Layout, const CBLAS_SIDE Side,
                     const CBLAS_UPLO Uplo, const MKL_INT64 M, const MKL_INT64 N,
                     const void *alpha, const void *A, const MKL_INT64 lda,
@@ -1316,5 +1350,8 @@ void cblas_zdgmm_batch_strided_64(const CBLAS_LAYOUT layout,
 #ifdef __cplusplus
 }
 #endif /* __cplusplus */
+
+#undef MKL_GEMMT_DEPRECATED
+#undef MKL_GEMMT_DEPRECATION_MSG
 
 #endif /* __MKL_CBLAS_64_H__ */

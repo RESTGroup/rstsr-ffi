@@ -31,6 +31,25 @@ extern "C" {
 struct DFTI_DESCRIPTOR{};
 #endif
 
+#ifndef MKL_DEPRECATED_MSG
+#if defined(_MSC_VER) || defined(__INTEL_COMPILER)
+#if defined(__cplusplus) || defined(__INTEL_LLVM_COMPILER)
+#define MKL_DEPRECATED_MSG(msg) [[deprecated(msg)]]
+#else
+#define MKL_DEPRECATED_MSG(msg)
+#endif
+#elif defined(__GNUC__)
+#define MKL_DEPRECATED_MSG(msg) __attribute__((deprecated(msg)))
+#else
+#define MKL_DEPRECATED_MSG(msg)
+#endif
+#endif
+
+#if defined(_WIN32) && defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && !defined(__cplusplus)
+#undef MKL_DEPRECATED_MSG
+#define MKL_DEPRECATED_MSG(msg)
+#endif
+
 #if !defined(_WIN32)
 #define DFTI_EXTERN
 #else
@@ -107,19 +126,18 @@ enum DFTI_CONFIG_PARAM
 
     /* Generalized strides for input data layout [tight, row-major for
        C] */
-    DFTI_INPUT_STRIDES = 12,
+    DFTI_INPUT_STRIDES MKL_DEPRECATED_MSG("Use DFTI_FWD_STRIDES or DFTI_BWD_STRIDES instead") = 12,
 
     /* Generalized strides for output data layout [tight, row-major
        for C] */
-    DFTI_OUTPUT_STRIDES = 13,
+    DFTI_OUTPUT_STRIDES MKL_DEPRECATED_MSG("Use DFTI_FWD_STRIDES or DFTI_BWD_STRIDES instead") = 13,
 
     /* Distance between first input elements for multiple transforms
        [0] */
-    DFTI_INPUT_DISTANCE = 14,
-
+    DFTI_INPUT_DISTANCE MKL_DEPRECATED_MSG("Use DFTI_FWD_DISTANCE or DFTI_BWD_DISTANCE instead") = 14,
     /* Distance between first output elements for multiple transforms
        [0] */
-    DFTI_OUTPUT_DISTANCE = 15,
+    DFTI_OUTPUT_DISTANCE MKL_DEPRECATED_MSG("Use DFTI_FWD_DISTANCE or DFTI_BWD_DISTANCE instead") = 15,
 
     /* Effort spent in initialization [DFTI_MEDIUM] */
     /* DFTI_INITIALIZATION_EFFORT = 16, ## NOT IMPLEMENTED */
@@ -161,13 +179,21 @@ enum DFTI_CONFIG_PARAM
     /* Possible input data destruction [DFTI_AVOID = prevent input data]*/
     DFTI_DESTROY_INPUT = 28,
 
-    /* Distance between first input elements for multiple transforms
+   /* Distance in the forward domain between first elements of multiple transforms
        [0] */
     DFTI_FWD_DISTANCE = 58,
 
-    /* Distance between first input elements for multiple transforms
+    /* Distance in the backward domain between first elements of multiple transforms
        [0] */
-    DFTI_BWD_DISTANCE = 59
+    DFTI_BWD_DISTANCE = 59,
+
+    /* Generalized strides for the data layout in the forward domain [tight,
+       row-major for C] */
+    DFTI_FWD_STRIDES = 60,
+
+    /* Generalized strides for the data layout in the backward domain [tight,
+       row-major for C] */
+    DFTI_BWD_STRIDES = 61
 };
 
 /* Values of the descriptor configuration parameters */

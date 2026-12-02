@@ -1324,6 +1324,21 @@ unsafe extern "C" {
         c: *mut f32,
         ldc: *const MKL_INT,
     );
+    pub fn sgemmtr_(
+        uplo: *const c_char,
+        transa: *const c_char,
+        transb: *const c_char,
+        n: *const MKL_INT,
+        k: *const MKL_INT,
+        alpha: *const f32,
+        a: *const f32,
+        lda: *const MKL_INT,
+        b: *const f32,
+        ldb: *const MKL_INT,
+        beta: *const f32,
+        c: *mut f32,
+        ldc: *const MKL_INT,
+    );
     pub fn ssymm_(
         side: *const c_char,
         uplo: *const c_char,
@@ -1600,6 +1615,21 @@ unsafe extern "C" {
         batch_size: *const MKL_INT,
     );
     pub fn cgemmt_(
+        uplo: *const c_char,
+        transa: *const c_char,
+        transb: *const c_char,
+        n: *const MKL_INT,
+        k: *const MKL_INT,
+        alpha: *const MKL_Complex8,
+        a: *const MKL_Complex8,
+        lda: *const MKL_INT,
+        b: *const MKL_Complex8,
+        ldb: *const MKL_INT,
+        beta: *const MKL_Complex8,
+        c: *mut MKL_Complex8,
+        ldc: *const MKL_INT,
+    );
+    pub fn cgemmtr_(
         uplo: *const c_char,
         transa: *const c_char,
         transb: *const c_char,
@@ -1909,6 +1939,21 @@ unsafe extern "C" {
         c: *mut f64,
         ldc: *const MKL_INT,
     );
+    pub fn dgemmtr_(
+        uplo: *const c_char,
+        transa: *const c_char,
+        transb: *const c_char,
+        n: *const MKL_INT,
+        k: *const MKL_INT,
+        alpha: *const f64,
+        a: *const f64,
+        lda: *const MKL_INT,
+        b: *const f64,
+        ldb: *const MKL_INT,
+        beta: *const f64,
+        c: *mut f64,
+        ldc: *const MKL_INT,
+    );
     pub fn dsymm_(
         side: *const c_char,
         uplo: *const c_char,
@@ -2185,6 +2230,21 @@ unsafe extern "C" {
         batch_size: *const MKL_INT,
     );
     pub fn zgemmt_(
+        uplo: *const c_char,
+        transa: *const c_char,
+        transb: *const c_char,
+        n: *const MKL_INT,
+        k: *const MKL_INT,
+        alpha: *const MKL_Complex16,
+        a: *const MKL_Complex16,
+        lda: *const MKL_INT,
+        b: *const MKL_Complex16,
+        ldb: *const MKL_INT,
+        beta: *const MKL_Complex16,
+        c: *mut MKL_Complex16,
+        ldc: *const MKL_INT,
+    );
+    pub fn zgemmtr_(
         uplo: *const c_char,
         transa: *const c_char,
         transb: *const c_char,
@@ -3223,6 +3283,7 @@ pub use cgemm_ as CGEMM;
 pub use cgemm_batch_ as CGEMM_BATCH;
 pub use cgemm_batch_strided_ as CGEMM_BATCH_STRIDED;
 pub use cgemmt_ as CGEMMT;
+pub use cgemmtr_ as CGEMMTR;
 pub use cgemv_ as CGEMV;
 pub use cgemv_batch_ as CGEMV_BATCH;
 pub use cgemv_batch_strided_ as CGEMV_BATCH_STRIDED;
@@ -3287,6 +3348,7 @@ pub use dgemm_compute_ as DGEMM_COMPUTE;
 pub use dgemm_pack_ as DGEMM_PACK;
 pub use dgemm_pack_get_size_ as DGEMM_PACK_GET_SIZE;
 pub use dgemmt_ as DGEMMT;
+pub use dgemmtr_ as DGEMMTR;
 pub use dgemv_ as DGEMV;
 pub use dgemv_batch_ as DGEMV_BATCH;
 pub use dgemv_batch_strided_ as DGEMV_BATCH_STRIDED;
@@ -3405,6 +3467,7 @@ pub use sgemm_compute_ as SGEMM_COMPUTE;
 pub use sgemm_pack_ as SGEMM_PACK;
 pub use sgemm_pack_get_size_ as SGEMM_PACK_GET_SIZE;
 pub use sgemmt_ as SGEMMT;
+pub use sgemmtr_ as SGEMMTR;
 pub use sgemv_ as SGEMV;
 pub use sgemv_batch_ as SGEMV_BATCH;
 pub use sgemv_batch_strided_ as SGEMV_BATCH_STRIDED;
@@ -3470,6 +3533,7 @@ pub use zgemm_ as ZGEMM;
 pub use zgemm_batch_ as ZGEMM_BATCH;
 pub use zgemm_batch_strided_ as ZGEMM_BATCH_STRIDED;
 pub use zgemmt_ as ZGEMMT;
+pub use zgemmtr_ as ZGEMMTR;
 pub use zgemv_ as ZGEMV;
 pub use zgemv_batch_ as ZGEMV_BATCH;
 pub use zgemv_batch_strided_ as ZGEMV_BATCH_STRIDED;
@@ -3537,6 +3601,7 @@ pub use cgemm_ as cgemm;
 pub use cgemm_batch_ as cgemm_batch;
 pub use cgemm_batch_strided_ as cgemm_batch_strided;
 pub use cgemmt_ as cgemmt;
+pub use cgemmtr_ as cgemmtr;
 pub use cgemv_ as cgemv;
 pub use cgemv_batch_ as cgemv_batch;
 pub use cgemv_batch_strided_ as cgemv_batch_strided;
@@ -3601,6 +3666,7 @@ pub use dgemm_compute_ as dgemm_compute;
 pub use dgemm_pack_ as dgemm_pack;
 pub use dgemm_pack_get_size_ as dgemm_pack_get_size;
 pub use dgemmt_ as dgemmt;
+pub use dgemmtr_ as dgemmtr;
 pub use dgemv_ as dgemv;
 pub use dgemv_batch_ as dgemv_batch;
 pub use dgemv_batch_strided_ as dgemv_batch_strided;
@@ -3719,6 +3785,7 @@ pub use sgemm_compute_ as sgemm_compute;
 pub use sgemm_pack_ as sgemm_pack;
 pub use sgemm_pack_get_size_ as sgemm_pack_get_size;
 pub use sgemmt_ as sgemmt;
+pub use sgemmtr_ as sgemmtr;
 pub use sgemv_ as sgemv;
 pub use sgemv_batch_ as sgemv_batch;
 pub use sgemv_batch_strided_ as sgemv_batch_strided;
@@ -3784,6 +3851,7 @@ pub use zgemm_ as zgemm;
 pub use zgemm_batch_ as zgemm_batch;
 pub use zgemm_batch_strided_ as zgemm_batch_strided;
 pub use zgemmt_ as zgemmt;
+pub use zgemmtr_ as zgemmtr;
 pub use zgemv_ as zgemv;
 pub use zgemv_batch_ as zgemv_batch;
 pub use zgemv_batch_strided_ as zgemv_batch_strided;

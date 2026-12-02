@@ -30,8 +30,8 @@
 #define _AOCLSPARSE_VERSION_H_
 
 /* clang-format off */
-#define AOCLSPARSE_VERSION_MAJOR     5
-#define AOCLSPARSE_VERSION_MINOR     3
+#define AOCLSPARSE_VERSION_MAJOR     6
+#define AOCLSPARSE_VERSION_MINOR     0
 #define AOCLSPARSE_VERSION_PATCH     0
 /* clang-format on */
 
