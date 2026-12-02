@@ -1152,6 +1152,22 @@ unsafe extern "C" {
         C: *mut f32,
         ldc: MKL_INT,
     );
+    pub fn cblas_sgemmtr(
+        Layout: CBLAS_LAYOUT,
+        Uplo: CBLAS_UPLO,
+        TransA: CBLAS_TRANSPOSE,
+        TransB: CBLAS_TRANSPOSE,
+        N: MKL_INT,
+        K: MKL_INT,
+        alpha: f32,
+        A: *const f32,
+        lda: MKL_INT,
+        B: *const f32,
+        ldb: MKL_INT,
+        beta: f32,
+        C: *mut f32,
+        ldc: MKL_INT,
+    );
     pub fn cblas_ssymm(
         Layout: CBLAS_LAYOUT,
         Side: CBLAS_SIDE,
@@ -1376,6 +1392,22 @@ unsafe extern "C" {
         batch_size: MKL_INT,
     );
     pub fn cblas_dgemmt(
+        Layout: CBLAS_LAYOUT,
+        Uplo: CBLAS_UPLO,
+        TransA: CBLAS_TRANSPOSE,
+        TransB: CBLAS_TRANSPOSE,
+        N: MKL_INT,
+        K: MKL_INT,
+        alpha: f64,
+        A: *const f64,
+        lda: MKL_INT,
+        B: *const f64,
+        ldb: MKL_INT,
+        beta: f64,
+        C: *mut f64,
+        ldc: MKL_INT,
+    );
+    pub fn cblas_dgemmtr(
         Layout: CBLAS_LAYOUT,
         Uplo: CBLAS_UPLO,
         TransA: CBLAS_TRANSPOSE,
@@ -1684,6 +1716,22 @@ unsafe extern "C" {
         C: *mut c_void,
         ldc: MKL_INT,
     );
+    pub fn cblas_cgemmtr(
+        Layout: CBLAS_LAYOUT,
+        Uplo: CBLAS_UPLO,
+        TransA: CBLAS_TRANSPOSE,
+        TransB: CBLAS_TRANSPOSE,
+        N: MKL_INT,
+        K: MKL_INT,
+        alpha: *const c_void,
+        A: *const c_void,
+        lda: MKL_INT,
+        B: *const c_void,
+        ldb: MKL_INT,
+        beta: *const c_void,
+        C: *mut c_void,
+        ldc: MKL_INT,
+    );
     pub fn cblas_csymm(
         Layout: CBLAS_LAYOUT,
         Side: CBLAS_SIDE,
@@ -1962,6 +2010,22 @@ unsafe extern "C" {
         batch_size: MKL_INT,
     );
     pub fn cblas_zgemmt(
+        Layout: CBLAS_LAYOUT,
+        Uplo: CBLAS_UPLO,
+        TransA: CBLAS_TRANSPOSE,
+        TransB: CBLAS_TRANSPOSE,
+        N: MKL_INT,
+        K: MKL_INT,
+        alpha: *const c_void,
+        A: *const c_void,
+        lda: MKL_INT,
+        B: *const c_void,
+        ldb: MKL_INT,
+        beta: *const c_void,
+        C: *mut c_void,
+        ldc: MKL_INT,
+    );
+    pub fn cblas_zgemmtr(
         Layout: CBLAS_LAYOUT,
         Uplo: CBLAS_UPLO,
         TransA: CBLAS_TRANSPOSE,

@@ -1721,6 +1721,23 @@ pub struct DyLoadLib {
             ldc: *const MKL_INT,
         ),
     >,
+    pub sgemmtr_: Option<
+        unsafe extern "C" fn(
+            uplo: *const c_char,
+            transa: *const c_char,
+            transb: *const c_char,
+            n: *const MKL_INT,
+            k: *const MKL_INT,
+            alpha: *const f32,
+            a: *const f32,
+            lda: *const MKL_INT,
+            b: *const f32,
+            ldb: *const MKL_INT,
+            beta: *const f32,
+            c: *mut f32,
+            ldc: *const MKL_INT,
+        ),
+    >,
     pub ssymm_: Option<
         unsafe extern "C" fn(
             side: *const c_char,
@@ -2033,6 +2050,23 @@ pub struct DyLoadLib {
         ),
     >,
     pub cgemmt_: Option<
+        unsafe extern "C" fn(
+            uplo: *const c_char,
+            transa: *const c_char,
+            transb: *const c_char,
+            n: *const MKL_INT,
+            k: *const MKL_INT,
+            alpha: *const MKL_Complex8,
+            a: *const MKL_Complex8,
+            lda: *const MKL_INT,
+            b: *const MKL_Complex8,
+            ldb: *const MKL_INT,
+            beta: *const MKL_Complex8,
+            c: *mut MKL_Complex8,
+            ldc: *const MKL_INT,
+        ),
+    >,
+    pub cgemmtr_: Option<
         unsafe extern "C" fn(
             uplo: *const c_char,
             transa: *const c_char,
@@ -2386,6 +2420,23 @@ pub struct DyLoadLib {
             ldc: *const MKL_INT,
         ),
     >,
+    pub dgemmtr_: Option<
+        unsafe extern "C" fn(
+            uplo: *const c_char,
+            transa: *const c_char,
+            transb: *const c_char,
+            n: *const MKL_INT,
+            k: *const MKL_INT,
+            alpha: *const f64,
+            a: *const f64,
+            lda: *const MKL_INT,
+            b: *const f64,
+            ldb: *const MKL_INT,
+            beta: *const f64,
+            c: *mut f64,
+            ldc: *const MKL_INT,
+        ),
+    >,
     pub dsymm_: Option<
         unsafe extern "C" fn(
             side: *const c_char,
@@ -2698,6 +2749,23 @@ pub struct DyLoadLib {
         ),
     >,
     pub zgemmt_: Option<
+        unsafe extern "C" fn(
+            uplo: *const c_char,
+            transa: *const c_char,
+            transb: *const c_char,
+            n: *const MKL_INT,
+            k: *const MKL_INT,
+            alpha: *const MKL_Complex16,
+            a: *const MKL_Complex16,
+            lda: *const MKL_INT,
+            b: *const MKL_Complex16,
+            ldb: *const MKL_INT,
+            beta: *const MKL_Complex16,
+            c: *mut MKL_Complex16,
+            ldc: *const MKL_INT,
+        ),
+    >,
+    pub zgemmtr_: Option<
         unsafe extern "C" fn(
             uplo: *const c_char,
             transa: *const c_char,

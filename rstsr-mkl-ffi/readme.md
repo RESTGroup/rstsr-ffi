@@ -2,7 +2,7 @@
 
 This crate contains Intel oneAPI MKL (Math Kernel Library) FFI bindings.
 
-Current FFI version is oneAPI MKL 2026.1 [(link to download page)](https://www.intel.com/content/www/us/en/developer/tools/oneapi/onemkl-download.html). If you are using an older version of oneAPI MKL, this crate should still work if you do not explicitly call the function that only occurs in higher version of oneAPI MKL.
+Current FFI version is oneAPI MKL 2026.2 [(link to download page)](https://www.intel.com/content/www/us/en/developer/tools/oneapi/onemkl-download.html). If you are using an older version of oneAPI MKL, this crate should still work if you do not explicitly call the function that only occurs in higher version of oneAPI MKL.
 
 > **Feature Not Complete**: oneAPI MKL is a large collection of math functions. This crate currently only have following bindgens:
 > - service (`mkl_service.h`)
@@ -73,6 +73,10 @@ Optional features:
     - special case of `cblas::ffi_base`: the enums `CBLAS_LAYOUT`, `CBLAS_TRANSPOSE`, `CBLAS_UPLO`, etc. come from crate `rstsr-cblas-base` for convenience, shared by the rstsr FFI crates.
 
 ## Changelog
+
+- v0.3.1
+
+    - **Enhancements**: Updated vendored headers and bindings to oneAPI MKL 2026.2. No API breakage: the symbol set is additive. `gemmt` is now marked deprecated upstream (`MKL_GEMMT_DEPRECATION_MSG`, removal scheduled for oneMKL 2029.0) in favor of the new `gemmtr` routines.
 
 - v0.3.0
 

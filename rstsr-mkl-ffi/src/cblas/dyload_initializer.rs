@@ -171,6 +171,7 @@ impl DyLoadLib {
             cblas_sgemm_batch_strided: get_symbol(&libs, b"cblas_sgemm_batch_strided\0")
                 .map(|sym| *sym),
             cblas_sgemmt: get_symbol(&libs, b"cblas_sgemmt\0").map(|sym| *sym),
+            cblas_sgemmtr: get_symbol(&libs, b"cblas_sgemmtr\0").map(|sym| *sym),
             cblas_ssymm: get_symbol(&libs, b"cblas_ssymm\0").map(|sym| *sym),
             cblas_ssyrk: get_symbol(&libs, b"cblas_ssyrk\0").map(|sym| *sym),
             cblas_ssyrk_batch_strided: get_symbol(&libs, b"cblas_ssyrk_batch_strided\0")
@@ -189,6 +190,7 @@ impl DyLoadLib {
             cblas_dgemm_batch_strided: get_symbol(&libs, b"cblas_dgemm_batch_strided\0")
                 .map(|sym| *sym),
             cblas_dgemmt: get_symbol(&libs, b"cblas_dgemmt\0").map(|sym| *sym),
+            cblas_dgemmtr: get_symbol(&libs, b"cblas_dgemmtr\0").map(|sym| *sym),
             cblas_dsymm: get_symbol(&libs, b"cblas_dsymm\0").map(|sym| *sym),
             cblas_dsyrk: get_symbol(&libs, b"cblas_dsyrk\0").map(|sym| *sym),
             cblas_dsyrk_batch: get_symbol(&libs, b"cblas_dsyrk_batch\0").map(|sym| *sym),
@@ -211,6 +213,7 @@ impl DyLoadLib {
             cblas_cgemm3m_batch_strided: get_symbol(&libs, b"cblas_cgemm3m_batch_strided\0")
                 .map(|sym| *sym),
             cblas_cgemmt: get_symbol(&libs, b"cblas_cgemmt\0").map(|sym| *sym),
+            cblas_cgemmtr: get_symbol(&libs, b"cblas_cgemmtr\0").map(|sym| *sym),
             cblas_csymm: get_symbol(&libs, b"cblas_csymm\0").map(|sym| *sym),
             cblas_csyrk: get_symbol(&libs, b"cblas_csyrk\0").map(|sym| *sym),
             cblas_csyrk_batch: get_symbol(&libs, b"cblas_csyrk_batch\0").map(|sym| *sym),
@@ -233,6 +236,7 @@ impl DyLoadLib {
             cblas_zgemm3m_batch_strided: get_symbol(&libs, b"cblas_zgemm3m_batch_strided\0")
                 .map(|sym| *sym),
             cblas_zgemmt: get_symbol(&libs, b"cblas_zgemmt\0").map(|sym| *sym),
+            cblas_zgemmtr: get_symbol(&libs, b"cblas_zgemmtr\0").map(|sym| *sym),
             cblas_zsymm: get_symbol(&libs, b"cblas_zsymm\0").map(|sym| *sym),
             cblas_zsyrk: get_symbol(&libs, b"cblas_zsyrk\0").map(|sym| *sym),
             cblas_zsyrk_batch: get_symbol(&libs, b"cblas_zsyrk_batch\0").map(|sym| *sym),

@@ -1478,6 +1478,24 @@ pub struct DyLoadLib {
             ldc: MKL_INT,
         ),
     >,
+    pub cblas_sgemmtr: Option<
+        unsafe extern "C" fn(
+            Layout: CBLAS_LAYOUT,
+            Uplo: CBLAS_UPLO,
+            TransA: CBLAS_TRANSPOSE,
+            TransB: CBLAS_TRANSPOSE,
+            N: MKL_INT,
+            K: MKL_INT,
+            alpha: f32,
+            A: *const f32,
+            lda: MKL_INT,
+            B: *const f32,
+            ldb: MKL_INT,
+            beta: f32,
+            C: *mut f32,
+            ldc: MKL_INT,
+        ),
+    >,
     pub cblas_ssymm: Option<
         unsafe extern "C" fn(
             Layout: CBLAS_LAYOUT,
@@ -1730,6 +1748,24 @@ pub struct DyLoadLib {
         ),
     >,
     pub cblas_dgemmt: Option<
+        unsafe extern "C" fn(
+            Layout: CBLAS_LAYOUT,
+            Uplo: CBLAS_UPLO,
+            TransA: CBLAS_TRANSPOSE,
+            TransB: CBLAS_TRANSPOSE,
+            N: MKL_INT,
+            K: MKL_INT,
+            alpha: f64,
+            A: *const f64,
+            lda: MKL_INT,
+            B: *const f64,
+            ldb: MKL_INT,
+            beta: f64,
+            C: *mut f64,
+            ldc: MKL_INT,
+        ),
+    >,
+    pub cblas_dgemmtr: Option<
         unsafe extern "C" fn(
             Layout: CBLAS_LAYOUT,
             Uplo: CBLAS_UPLO,
@@ -2076,6 +2112,24 @@ pub struct DyLoadLib {
             ldc: MKL_INT,
         ),
     >,
+    pub cblas_cgemmtr: Option<
+        unsafe extern "C" fn(
+            Layout: CBLAS_LAYOUT,
+            Uplo: CBLAS_UPLO,
+            TransA: CBLAS_TRANSPOSE,
+            TransB: CBLAS_TRANSPOSE,
+            N: MKL_INT,
+            K: MKL_INT,
+            alpha: *const c_void,
+            A: *const c_void,
+            lda: MKL_INT,
+            B: *const c_void,
+            ldb: MKL_INT,
+            beta: *const c_void,
+            C: *mut c_void,
+            ldc: MKL_INT,
+        ),
+    >,
     pub cblas_csymm: Option<
         unsafe extern "C" fn(
             Layout: CBLAS_LAYOUT,
@@ -2388,6 +2442,24 @@ pub struct DyLoadLib {
         ),
     >,
     pub cblas_zgemmt: Option<
+        unsafe extern "C" fn(
+            Layout: CBLAS_LAYOUT,
+            Uplo: CBLAS_UPLO,
+            TransA: CBLAS_TRANSPOSE,
+            TransB: CBLAS_TRANSPOSE,
+            N: MKL_INT,
+            K: MKL_INT,
+            alpha: *const c_void,
+            A: *const c_void,
+            lda: MKL_INT,
+            B: *const c_void,
+            ldb: MKL_INT,
+            beta: *const c_void,
+            C: *mut c_void,
+            ldc: MKL_INT,
+        ),
+    >,
+    pub cblas_zgemmtr: Option<
         unsafe extern "C" fn(
             Layout: CBLAS_LAYOUT,
             Uplo: CBLAS_UPLO,
