@@ -59,10 +59,49 @@ def dyload_fn_split(node):
     while sibling is not None and sibling.type == "attribute_item":
         result["cfg_attributes"].insert(0, sibling.text.decode("utf8"))
         sibling = sibling.prev_sibling
-    result["cfg_attributes"] = [
-        attr for attr in result["cfg_attributes"] if attr.startswith(("#[cfg(", "#[cfg_attr("))
-    ]
+    # `link_name` overrides the symbol to look up, and a distribution may select the
+    # symbol by cargo feature (`#[cfg_attr(feature = "ilp64", link_name = "...")]`).
+    # Keep those pairs in `symbols`, out of `cfg_attributes`: `link_name` is invalid
+    # on struct fields and on the wrapper functions.
+    result["symbols"] = []
+    attributes = []
+    for attr in result["cfg_attributes"]:
+        match = _LINK_NAME_CONDITIONAL.fullmatch(attr)
+        if match is not None:
+            result["symbols"].append((match.group("cond"), match.group("sym")))
+            continue
+        match = _LINK_NAME.fullmatch(attr)
+        if match is not None:
+            result["symbols"].append((None, match.group("sym")))
+            continue
+        if attr.startswith(("#[cfg(", "#[cfg_attr(")):
+            attributes.append(attr)
+    result["cfg_attributes"] = attributes
     return result
+
+
+# bindgen writes `#[link_name = "\u{1}_sym"]`; the `\u{1}_` prefix is its marker for
+# "exact symbol, do not mangle", not part of the symbol itself.
+_LINK_NAME = re.compile(r'#\[link_name = "(?:\\u\{1\}_)?(?P<sym>[^"]+)"\]')
+_LINK_NAME_CONDITIONAL = re.compile(
+    r'#\[cfg_attr\((?P<cond>.+?), link_name = "(?:\\u\{1\}_)?(?P<sym>[^"]+)"\)\]'
+)
+
+
+def _symbol_lookup(identifier, symbols):
+    """One `get_symbol` field initializer per symbol name, cfg-gated when conditional."""
+    if not symbols:
+        return [f'{identifier}: get_symbol(&libs, b"{identifier}\\0").map(|sym| *sym),']
+    if len(symbols) == 1 and symbols[0][0] is None:
+        return [f'{identifier}: get_symbol(&libs, b"{symbols[0][1]}\\0").map(|sym| *sym),']
+    assert all(cond is not None for cond, _ in symbols), (
+        f"conditional and unconditional link names mixed for `{identifier}`"
+    )
+    return [
+        f'#[cfg({cond})]\n{identifier}: get_symbol(&libs, b"{sym}\\0").map(|sym| *sym),'
+        for cond, sym in symbols
+    ]
+
 
 
 # Return-type tokens that bindgen (or the `sub_to_func` post-processing in some
@@ -120,9 +159,7 @@ def dyload_main(token, token_extra=None):
         part_dyload_struct = f"""
             {visibility_modifier} {identifier}: Option<unsafe extern "C" fn{parameters}{return_type_string}>,
         """.strip()
-        part_dyload_initializer = f"""
-            {identifier}: get_symbol(&libs, b"{identifier}\\0").map(|sym| *sym),
-        """.strip()
+        part_dyload_initializer = "\n".join(_symbol_lookup(identifier, dict_fn["symbols"]))
         part_dyload_compatible = f"""
             {visibility_modifier} unsafe fn {identifier}{parameters}{return_type_string} {{
                 dyload_lib().{identifier}.unwrap()({parameters_called})
@@ -184,8 +221,11 @@ pub struct DyLoadLib {{
 //!
 //! This file is generated automatically.
 
-// the whole symbol table is built on the stack once, by design
+// the whole symbol table is built on the stack once, by design; clippy renamed this lint, so
+// allow both spellings and tolerate whichever one the running clippy does not know
+#![allow(unknown_lints)]
 #![allow(clippy::large_unopt_stack_frames)]
+#![allow(clippy::large_stack_frames)]
 
 use super::*;
 use libloading::{{Library, Symbol}};
