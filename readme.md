@@ -15,6 +15,7 @@ This project is originally intended to serve rust tensor toolkit [RSTSR](https:/
 | rstsr-blis-ffi | [![Crate](https://img.shields.io/crates/v/rstsr-blis-ffi.svg)](https://crates.io/crates/rstsr-blis-ffi) | [BLIS](https://github.com/flame/blis), [FLAME](https://github.com/flame/libflame) (Univ Texas, SHPC group) | v2.0 |
 | rstsr-aocl-ffi | [![Crate](https://img.shields.io/crates/v/rstsr-aocl-ffi.svg)](https://crates.io/crates/rstsr-aocl-ffi) | [AOCL](https://www.amd.com/en/developer/aocl.html) (AMD Optimizing CPU Libraries) | v6.0.1 |
 | rstsr-kml-ffi | [![Crate](https://img.shields.io/crates/v/rstsr-kml-ffi.svg)](https://crates.io/crates/rstsr-kml-ffi) | [KML](https://www.hikunpeng.com/zh/developer/boostkit/library/detail?subtab=%E6%95%B0%E5%AD%A6%E5%BA%93) (Huawei Kunpeng Math Library) | v24.0.0 |
+| rstsr-accelerate-ffi | [![Crate](https://img.shields.io/crates/v/rstsr-accelerate-ffi.svg)](https://crates.io/crates/rstsr-accelerate-ffi) | [Apple Accelerate](https://developer.apple.com/documentation/accelerate) (vecLib), macOS only | macOS SDK 26.5 |
 
 ## Motivation
 
@@ -54,6 +55,7 @@ It should be noted that, this project includes some headers directly copied from
 - BLIS: BSD-3-Clause
 - AOCL: Mostly BSD-3-Clause
 - KML: Kunpeng BoostKit License Agreement 2.0
+- Apple Accelerate (macOS SDK headers): Apple SDK licence
 
 ### Note on licenses
 
