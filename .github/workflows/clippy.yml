@@ -28,6 +28,38 @@ jobs:
       # this crate's declarations must also compile for the default feature set (what docs.rs builds).
       - name: clippy (rstsr-accelerate-ffi, default features)
         run: cargo clippy -p rstsr-accelerate-ffi -- -D warnings
+      # rstsr-lapack-ffi (unified form): both modes are checked explicitly, so the
+      # crate is covered regardless of the workspace-wide job above.
+      - name: clippy (rstsr-lapack-ffi, default features)
+        run: cargo clippy -p rstsr-lapack-ffi --all-targets -- -D warnings
+      - name: clippy (rstsr-lapack-ffi, all features)
+        run: cargo clippy -p rstsr-lapack-ffi --all-targets --all-features -- -D warnings
+
+  # Regenerate the bindings and compare with the committed output.
+  # bindgen is pinned HERE ONLY; bump this line in the same PR that
+  # regenerates. The upstream revision is the one the bindings were made
+  # from (see the crate readme).
+  bindings-drift:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Reference-LAPACK/lapack
+          ref: v3.12.1
+          path: lapack-upstream
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install bindgen (pinned), tree-sitter and rustfmt
+        run: |
+          cargo install bindgen-cli --version 0.73.2
+          pip install tree_sitter tree_sitter_rust
+          rustup component add rustfmt
+      - name: Regenerate and compare
+        run: python3 rstsr-lapack-ffi/scripts/perform_bindgen.py --check
+        env:
+          RSTSR_LAPACK_REPO: ${{ github.workspace }}/lapack-upstream
 
   # The Accelerate bindings compile anywhere but only link on macOS.
   test-macos:

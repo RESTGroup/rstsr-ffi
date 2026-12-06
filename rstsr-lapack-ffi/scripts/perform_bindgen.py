@@ -8,6 +8,7 @@ import subprocess
 import os
 import shutil
 import re
+import filecmp
 from tree_sitter import Language, Parser
 import tree_sitter_rust
 
@@ -33,6 +34,23 @@ def assert_absent(pattern, token, what):
     """Post-condition for a removal patch: the target must be gone."""
     match = re.search(pattern, token)
     assert match is None, f"{what} still present after post-processing: {match.group(0)!r}"
+
+
+# Per-module dynamic-loading facts (they were the hand-instantiated parts of
+# today's `mod.rs` templates): the `RSTSR_DYLOAD_<LIB_NAME>` suffix, the
+# display and link names, the accepted library-name stems (ILP64/LP64 family,
+# in candidate order) and the probe symbol checked when the libraries load.
+# `keep_all=False` would load only the first candidate that succeeds
+# (rstsr-openblas-ffi's rule); every lapack-ffi module keeps all.
+LOADER_BY_MODULE = {
+    "blas": dict(lib_name="BLAS", show="BLAS", link="blas", variants=["blas", "lapack", "lapacke"], probe="dgemm_"),
+    "cblas": dict(lib_name="CBLAS", show="CBLAS", link="blas", variants=["blas", "lapack", "lapacke"], probe="cblas_dgemm"),
+    "lapack": dict(lib_name="LAPACK", show="LAPACK", link="lapack", variants=["lapack", "lapacke"], probe="dsyevd_"),
+    "lapacke": dict(lib_name="LAPACKE", show="LAPACKE", link="lapacke", variants=["lapacke"], probe="LAPACKE_dsyevd"),
+    "lapacke_utils": dict(
+        lib_name="LAPACKE", show="LAPACKE utilities", link="lapacke", variants=["lapacke"], probe="LAPACKE_cgb_trans"
+    ),
+}
 
 
 path_cwd = os.path.abspath(os.getcwd())
@@ -223,6 +241,15 @@ os.makedirs(dir_relative)
 for key, item in util_dyload.dyload_main(token).items():
     with open(f"{dir_relative}/{key}.rs", "w") as f:
         f.write(item)
+
+# unified single-file module (the crate compiles this one; the five legacy
+# files above remain only as symlink targets for the sibling crates until
+# their batches migrate — see PLAN.md §4 of the 2026-12-06 binding-style grill).
+# The loader is generated per module from LOADER_BY_MODULE: the per-module
+# facts of today's templates (environment-variable suffix, display and link
+# names, accepted library-name variants, probe symbol).
+with open(f"{dir_relative}/mod.rs", "w") as f:
+    f.write(util_dyload.dyload_main_unified(token, module=dir_relative, loader=LOADER_BY_MODULE[dir_relative]))
 # -
 
 # ## CBLAS handling
@@ -311,6 +338,15 @@ os.makedirs(dir_relative)
 for key, item in util_dyload.dyload_main(token).items():
     with open(f"{dir_relative}/{key}.rs", "w") as f:
         f.write(item)
+
+# unified single-file module (the crate compiles this one; the five legacy
+# files above remain only as symlink targets for the sibling crates until
+# their batches migrate — see PLAN.md §4 of the 2026-12-06 binding-style grill).
+# The loader is generated per module from LOADER_BY_MODULE: the per-module
+# facts of today's templates (environment-variable suffix, display and link
+# names, accepted library-name variants, probe symbol).
+with open(f"{dir_relative}/mod.rs", "w") as f:
+    f.write(util_dyload.dyload_main_unified(token, module=dir_relative, loader=LOADER_BY_MODULE[dir_relative]))
 # -
 
 # ## LAPACK handling
@@ -377,6 +413,15 @@ os.makedirs(dir_relative)
 for key, item in util_dyload.dyload_main(token).items():
     with open(f"{dir_relative}/{key}.rs", "w") as f:
         f.write(item)
+
+# unified single-file module (the crate compiles this one; the five legacy
+# files above remain only as symlink targets for the sibling crates until
+# their batches migrate — see PLAN.md §4 of the 2026-12-06 binding-style grill).
+# The loader is generated per module from LOADER_BY_MODULE: the per-module
+# facts of today's templates (environment-variable suffix, display and link
+# names, accepted library-name variants, probe symbol).
+with open(f"{dir_relative}/mod.rs", "w") as f:
+    f.write(util_dyload.dyload_main_unified(token, module=dir_relative, loader=LOADER_BY_MODULE[dir_relative]))
 # -
 
 # ## LAPACKE handling
@@ -438,6 +483,15 @@ os.makedirs(dir_relative)
 for key, item in util_dyload.dyload_main(token).items():
     with open(f"{dir_relative}/{key}.rs", "w") as f:
         f.write(item)
+
+# unified single-file module (the crate compiles this one; the five legacy
+# files above remain only as symlink targets for the sibling crates until
+# their batches migrate — see PLAN.md §4 of the 2026-12-06 binding-style grill).
+# The loader is generated per module from LOADER_BY_MODULE: the per-module
+# facts of today's templates (environment-variable suffix, display and link
+# names, accepted library-name variants, probe symbol).
+with open(f"{dir_relative}/mod.rs", "w") as f:
+    f.write(util_dyload.dyload_main_unified(token, module=dir_relative, loader=LOADER_BY_MODULE[dir_relative]))
 # -
 
 # ## LAPACKE_utils handling
@@ -495,12 +549,58 @@ os.makedirs(dir_relative)
 for key, item in util_dyload.dyload_main(token).items():
     with open(f"{dir_relative}/{key}.rs", "w") as f:
         f.write(item)
+
+# unified single-file module (the crate compiles this one; the five legacy
+# files above remain only as symlink targets for the sibling crates until
+# their batches migrate — see PLAN.md §4 of the 2026-12-06 binding-style grill).
+# The loader is generated per module from LOADER_BY_MODULE: the per-module
+# facts of today's templates (environment-variable suffix, display and link
+# names, accepted library-name variants, probe symbol).
+with open(f"{dir_relative}/mod.rs", "w") as f:
+    f.write(util_dyload.dyload_main_unified(token, module=dir_relative, loader=LOADER_BY_MODULE[dir_relative]))
 # -
+
+# ## Check mode (`--check`)
+
+# Regenerate everything above into the temporary directories and compare with
+# the committed output; non-zero exit on drift. Generated files are formatted
+# by `rustfmt` here (same edition and `rustfmt.toml` as the crate), matching
+# the `cargo fmt` applied after a real run.
+
+MODULES = ["blas", "cblas", "lapack", "lapacke", "lapacke_utils"]
+
+if "--check" in sys.argv:
+    drifted = []
+    for name in MODULES:
+        for entry in sorted(os.listdir(f"{path_temp}/{name}")):
+            if entry == "mod_template.rs":
+                continue  # legacy template, not part of the crate output
+            path_generated = f"{path_temp}/{name}/{entry}"
+            subprocess.run(["rustfmt", "--edition", "2021", path_generated], check=True)
+            path_current = f"{path_out}/src/{name}/{entry}"
+            if not os.path.exists(path_current):
+                drifted.append(f"src/{name}/{entry} (missing)")
+            elif not filecmp.cmp(path_generated, path_current, shallow=False):
+                drifted.append(f"src/{name}/{entry} (differs)")
+    if drifted:
+        print("bindings drifted from the committed output:")
+        for item in drifted:
+            print(f"  {item}")
+        sys.exit(1)
+    print("all bindings up to date")
+    sys.exit(0)
 
 # ## Move FFI binding files to output
 
-for name in ["blas", "cblas", "lapack", "lapacke", "lapacke_utils"]:
+for name in MODULES:
     shutil.copytree(f"{path_temp}/{name}", f"{path_out}/src/{name}", dirs_exist_ok=True)
+    # the legacy files are no longer declared by any `mod.rs`, so the final
+    # `cargo fmt` does not reach them: format every generated file explicitly
+    for entry in sorted(os.listdir(f"{path_temp}/{name}")):
+        if entry != "mod_template.rs":
+            subprocess.run(
+                ["rustfmt", "--edition", "2021", f"{path_out}/src/{name}/{entry}"], check=True
+            )
 
 # ## Cargo fmt
 
