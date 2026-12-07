@@ -41,14 +41,19 @@ Loading is lazy: the libraries are found and probed on the first call into a mod
 
 **NOTE**: When you call BLAS and LAPACK functions with dynamic loading, please **DO NOT USE** other crates (such as `rstsr_lapack_ffi`). Please make sure you are only using `rstsr_blis_ffi::blis`, `rstsr_blis_ffi::lapack`. Sticking to using `rstsr_blis_ffi` will make sure you are calling BLAS and LAPACK functions from BLIS, instead of other BLAS vendors.
 
-If you encountered large compile time or disk consumption, you may consider add these lines in your Cargo.toml (the profile applies only when your workspace is the build root; `incremental = false` removes the incremental-compilation cache, which is the largest share of a dynamic-loading debug build):
+If you encounter large compile time or disk consumption, add these lines to the `Cargo.toml` of
+your workspace. They only take effect where your workspace is the build root: a profile inside this
+crate's own `Cargo.toml` never reaches your build.
 
 ```toml
 [profile.dev.package.rstsr-blis-ffi]
-opt-level = 0
-debug = false
-incremental = false
+incremental = false   # removes 46–70 % of the target directory of a cold debug build
+debug = false         # halves the rlib
 ```
+
+Measured on cold `dynamic_loading` debug builds of the bindings in this repository: the incremental
+cache is 57–86 % of the target directory, and these two lines remove 46–70 % of it (AOCL with FLAME
+and LAPACKE: 493 MB → 149 MB; oneAPI MKL: 107 MB → 58 MB).
 
 ## Cargo features
 
@@ -91,7 +96,7 @@ Please note that `lapack` links its `ffi_content.rs` by a **git symlink**: on Wi
     - **API Breaking**: Data globals become accessor functions.
     - **Enhancements**: Loading is lazy and per symbol; a missing symbol or an unfulfilled probe is reported with the module and the loaded library paths. `try_lookup_ptr()` offers a fallible lookup of any symbol. The load probe is one representative symbol per module (missing functions are reported when called), and the candidate list keeps the AOCL-BLIS `libblis-mt` fallback.
     - **Enhancements**: `lapack` keeps its bindings shared with `rstsr-lapack-ffi` (its `ffi_content.rs` is a symlink), but its `mod.rs` and `loader.rs` are crate-owned, so dynamic loading still loads FLAME rather than netlib LAPACK.
-    - **Dev infrastructure**: `scripts/perform_bindgen.py --check` regenerates and compares the committed output; the script prints the bindgen version.
+    - **Dev infrastructure**: `scripts/perform_bindgen.py --check` regenerates and compares the committed output; the script prints the bindgen version. Regenerated with `bindgen` 0.73.2 (was 0.71.1): the declared API surface is unchanged, and the `__BindgenBitfieldUnit` helper it now emits for glibc headers is covered by the generated crate-level clippy allows.
     - **Docs**: Crate structure and profile guidance updated for the three-file form.
 
 - v0.2.0

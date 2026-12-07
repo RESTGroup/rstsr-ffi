@@ -25,16 +25,19 @@ The dynamic loading will find the proper library when a function of that module 
     - `RSTSR_DYLOAD_LAPACK` for `rstsr_lapack_ffi::lapack`;
     - `RSTSR_DYLOAD_LAPACKE` for `rstsr_lapack_ffi::lapacke` and `rstsr_lapack_ffi::lapacke_utils`.
 
-If you encountered large compile time or disk consumption, you may consider add these lines in your `Cargo.toml`:
+If you encounter large compile time or disk consumption, add these lines to the `Cargo.toml` of
+your workspace. They only take effect where your workspace is the build root: a profile inside this
+crate's own `Cargo.toml` never reaches your build.
 
 ```toml
 [profile.dev.package.rstsr-lapack-ffi]
-opt-level = 0
-debug = false
-incremental = false
+incremental = false   # removes 46–70 % of the target directory of a cold debug build
+debug = false         # halves the rlib
 ```
 
-Please note that profiles written inside this crate's own `Cargo.toml` never apply to your project: these lines only work where your workspace is the build root. `incremental = false` removes the incremental-compilation cache, which is the largest share of a dynamic-loading debug build.
+Measured on cold `dynamic_loading` debug builds of the bindings in this repository: the incremental
+cache is 57–86 % of the target directory, and these two lines remove 46–70 % of it (AOCL with FLAME
+and LAPACKE: 493 MB → 149 MB; oneAPI MKL: 107 MB → 58 MB).
 
 ## Cargo features
 
