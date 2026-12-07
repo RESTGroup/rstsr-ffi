@@ -98,7 +98,8 @@ mod __loader {
                 panic_no_lib_found(&candidates, &err_msg);
             }
             if !probe_loaded(&libs) {
-                panic_condition_not_met();
+                let found = libs.iter().map(|(_, path)| path.as_str()).collect::<Vec<_>>();
+                panic_condition_not_met(&found);
             }
             libs
         })
@@ -140,7 +141,16 @@ mod __loader {
 
     fn panic_missing_symbol(name: &str) -> ! {
         panic!(
-            "Missing symbol `{name}` in {LIB_NAME_SHOW} (`{LIB_NAME_LINK}`), module `{MOD_NAME}`. Loaded: {:?}",
+            r#"
+This happens in module `{MOD_NAME}`.
+Missing symbol `{name}` in {LIB_NAME_SHOW} (`{LIB_NAME_LINK}`).
+Loaded libraries: {:?}
+
+Please check
+- if the {LIB_NAME_SHOW} library in use provides this symbol (symbols differ between versions and distributions).
+- if `RSTSR_DYLOAD_{LIB_NAME}` or `RSTSR_DYLOAD` points to the intended library; the first library defining a symbol wins.
+- if dynamic-loading is not desired, please disable the `dynamic-loading` feature in your `Cargo.toml` (by something like --no-default-features).
+"#,
             loaded_library_paths()
         )
     }
@@ -166,7 +176,7 @@ Error message(s):
         )
     }
 
-    fn panic_condition_not_met() -> ! {
+    fn panic_condition_not_met(found: &[&str]) -> ! {
         panic!(
             r#"
 This happens in module `{MOD_NAME}`.
@@ -178,8 +188,7 @@ Please check
 - if dynamic-loading is not desired, please disable the `dynamic-loading` feature in your `Cargo.toml` (by something like --no-default-features).
 - if you want to provide custom {LIB_NAME_SHOW} library, use environment variable `RSTSR_DYLOAD_{LIB_NAME}` or `RSTSR_DYLOAD` to specify the path to the library.
 - sequence of libraries matters: `RSTSR_DYLOAD_{LIB_NAME}` will be tried first, then `RSTSR_DYLOAD`, then system dynamic library search paths.
-"#,
-            found = loaded_library_paths()
+"#
         )
     }
 }
@@ -207,7 +216,7 @@ pub unsafe fn cblas_dcabs1(z: *const c_void) -> f64 {
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dcabs1(z: *const c_void) -> f64;
         }
         unsafe { cblas_dcabs1(z) }
@@ -229,7 +238,7 @@ pub unsafe fn cblas_scabs1(c: *const c_void) -> f32 {
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_scabs1(c: *const c_void) -> f32;
         }
         unsafe { cblas_scabs1(c) }
@@ -265,7 +274,7 @@ pub unsafe fn cblas_sdsdot(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_sdsdot(
                 N: blas_int,
                 alpha: f32,
@@ -306,7 +315,7 @@ pub unsafe fn cblas_dsdot(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dsdot(
                 N: blas_int,
                 X: *const f32,
@@ -346,7 +355,7 @@ pub unsafe fn cblas_sdot(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_sdot(
                 N: blas_int,
                 X: *const f32,
@@ -386,7 +395,7 @@ pub unsafe fn cblas_ddot(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_ddot(
                 N: blas_int,
                 X: *const f64,
@@ -428,7 +437,7 @@ pub unsafe fn cblas_cdotu_sub(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_cdotu_sub(
                 N: blas_int,
                 X: *const c_void,
@@ -471,7 +480,7 @@ pub unsafe fn cblas_cdotc_sub(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_cdotc_sub(
                 N: blas_int,
                 X: *const c_void,
@@ -514,7 +523,7 @@ pub unsafe fn cblas_zdotu_sub(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_zdotu_sub(
                 N: blas_int,
                 X: *const c_void,
@@ -557,7 +566,7 @@ pub unsafe fn cblas_zdotc_sub(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_zdotc_sub(
                 N: blas_int,
                 X: *const c_void,
@@ -586,7 +595,7 @@ pub unsafe fn cblas_snrm2(N: blas_int, X: *const f32, incX: blas_int) -> f32 {
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_snrm2(N: blas_int, X: *const f32, incX: blas_int) -> f32;
         }
         unsafe { cblas_snrm2(N, X, incX) }
@@ -608,7 +617,7 @@ pub unsafe fn cblas_sasum(N: blas_int, X: *const f32, incX: blas_int) -> f32 {
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_sasum(N: blas_int, X: *const f32, incX: blas_int) -> f32;
         }
         unsafe { cblas_sasum(N, X, incX) }
@@ -630,7 +639,7 @@ pub unsafe fn cblas_dnrm2(N: blas_int, X: *const f64, incX: blas_int) -> f64 {
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dnrm2(N: blas_int, X: *const f64, incX: blas_int) -> f64;
         }
         unsafe { cblas_dnrm2(N, X, incX) }
@@ -652,7 +661,7 @@ pub unsafe fn cblas_dasum(N: blas_int, X: *const f64, incX: blas_int) -> f64 {
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dasum(N: blas_int, X: *const f64, incX: blas_int) -> f64;
         }
         unsafe { cblas_dasum(N, X, incX) }
@@ -674,7 +683,7 @@ pub unsafe fn cblas_scnrm2(N: blas_int, X: *const c_void, incX: blas_int) -> f32
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_scnrm2(N: blas_int, X: *const c_void, incX: blas_int) -> f32;
         }
         unsafe { cblas_scnrm2(N, X, incX) }
@@ -696,7 +705,7 @@ pub unsafe fn cblas_scasum(N: blas_int, X: *const c_void, incX: blas_int) -> f32
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_scasum(N: blas_int, X: *const c_void, incX: blas_int) -> f32;
         }
         unsafe { cblas_scasum(N, X, incX) }
@@ -718,7 +727,7 @@ pub unsafe fn cblas_dznrm2(N: blas_int, X: *const c_void, incX: blas_int) -> f64
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dznrm2(N: blas_int, X: *const c_void, incX: blas_int) -> f64;
         }
         unsafe { cblas_dznrm2(N, X, incX) }
@@ -740,7 +749,7 @@ pub unsafe fn cblas_dzasum(N: blas_int, X: *const c_void, incX: blas_int) -> f64
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dzasum(N: blas_int, X: *const c_void, incX: blas_int) -> f64;
         }
         unsafe { cblas_dzasum(N, X, incX) }
@@ -762,7 +771,7 @@ pub unsafe fn cblas_isamax(N: blas_int, X: *const f32, incX: blas_int) -> usize 
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_isamax(N: blas_int, X: *const f32, incX: blas_int) -> usize;
         }
         unsafe { cblas_isamax(N, X, incX) }
@@ -784,7 +793,7 @@ pub unsafe fn cblas_idamax(N: blas_int, X: *const f64, incX: blas_int) -> usize 
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_idamax(N: blas_int, X: *const f64, incX: blas_int) -> usize;
         }
         unsafe { cblas_idamax(N, X, incX) }
@@ -806,7 +815,7 @@ pub unsafe fn cblas_icamax(N: blas_int, X: *const c_void, incX: blas_int) -> usi
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_icamax(N: blas_int, X: *const c_void, incX: blas_int) -> usize;
         }
         unsafe { cblas_icamax(N, X, incX) }
@@ -828,7 +837,7 @@ pub unsafe fn cblas_izamax(N: blas_int, X: *const c_void, incX: blas_int) -> usi
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_izamax(N: blas_int, X: *const c_void, incX: blas_int) -> usize;
         }
         unsafe { cblas_izamax(N, X, incX) }
@@ -856,7 +865,7 @@ pub unsafe fn cblas_sswap(N: blas_int, X: *mut f32, incX: blas_int, Y: *mut f32,
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_sswap(
                 N: blas_int,
                 X: *mut f32,
@@ -890,7 +899,7 @@ pub unsafe fn cblas_scopy(N: blas_int, X: *const f32, incX: blas_int, Y: *mut f3
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_scopy(
                 N: blas_int,
                 X: *const f32,
@@ -932,7 +941,7 @@ pub unsafe fn cblas_saxpy(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_saxpy(
                 N: blas_int,
                 alpha: f32,
@@ -967,7 +976,7 @@ pub unsafe fn cblas_dswap(N: blas_int, X: *mut f64, incX: blas_int, Y: *mut f64,
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dswap(
                 N: blas_int,
                 X: *mut f64,
@@ -1001,7 +1010,7 @@ pub unsafe fn cblas_dcopy(N: blas_int, X: *const f64, incX: blas_int, Y: *mut f6
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dcopy(
                 N: blas_int,
                 X: *const f64,
@@ -1043,7 +1052,7 @@ pub unsafe fn cblas_daxpy(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_daxpy(
                 N: blas_int,
                 alpha: f64,
@@ -1084,7 +1093,7 @@ pub unsafe fn cblas_cswap(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_cswap(
                 N: blas_int,
                 X: *mut c_void,
@@ -1124,7 +1133,7 @@ pub unsafe fn cblas_ccopy(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_ccopy(
                 N: blas_int,
                 X: *const c_void,
@@ -1166,7 +1175,7 @@ pub unsafe fn cblas_caxpy(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_caxpy(
                 N: blas_int,
                 alpha: *const c_void,
@@ -1207,7 +1216,7 @@ pub unsafe fn cblas_zswap(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_zswap(
                 N: blas_int,
                 X: *mut c_void,
@@ -1247,7 +1256,7 @@ pub unsafe fn cblas_zcopy(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_zcopy(
                 N: blas_int,
                 X: *const c_void,
@@ -1289,7 +1298,7 @@ pub unsafe fn cblas_zaxpy(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_zaxpy(
                 N: blas_int,
                 alpha: *const c_void,
@@ -1319,7 +1328,7 @@ pub unsafe fn cblas_srotmg(d1: *mut f32, d2: *mut f32, b1: *mut f32, b2: f32, P:
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_srotmg(d1: *mut f32, d2: *mut f32, b1: *mut f32, b2: f32, P: *mut f32);
         }
         unsafe { cblas_srotmg(d1, d2, b1, b2, P) };
@@ -1355,7 +1364,7 @@ pub unsafe fn cblas_srotm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_srotm(
                 N: blas_int,
                 X: *mut f32,
@@ -1385,7 +1394,7 @@ pub unsafe fn cblas_drotmg(d1: *mut f64, d2: *mut f64, b1: *mut f64, b2: f64, P:
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_drotmg(d1: *mut f64, d2: *mut f64, b1: *mut f64, b2: f64, P: *mut f64);
         }
         unsafe { cblas_drotmg(d1, d2, b1, b2, P) };
@@ -1421,7 +1430,7 @@ pub unsafe fn cblas_drotm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_drotm(
                 N: blas_int,
                 X: *mut f64,
@@ -1450,7 +1459,7 @@ pub unsafe fn cblas_sscal(N: blas_int, alpha: f32, X: *mut f32, incX: blas_int) 
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_sscal(N: blas_int, alpha: f32, X: *mut f32, incX: blas_int);
         }
         unsafe { cblas_sscal(N, alpha, X, incX) };
@@ -1472,7 +1481,7 @@ pub unsafe fn cblas_dscal(N: blas_int, alpha: f64, X: *mut f64, incX: blas_int) 
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dscal(N: blas_int, alpha: f64, X: *mut f64, incX: blas_int);
         }
         unsafe { cblas_dscal(N, alpha, X, incX) };
@@ -1495,7 +1504,7 @@ pub unsafe fn cblas_cscal(N: blas_int, alpha: *const c_void, X: *mut c_void, inc
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_cscal(N: blas_int, alpha: *const c_void, X: *mut c_void, incX: blas_int);
         }
         unsafe { cblas_cscal(N, alpha, X, incX) };
@@ -1518,7 +1527,7 @@ pub unsafe fn cblas_zscal(N: blas_int, alpha: *const c_void, X: *mut c_void, inc
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_zscal(N: blas_int, alpha: *const c_void, X: *mut c_void, incX: blas_int);
         }
         unsafe { cblas_zscal(N, alpha, X, incX) };
@@ -1540,7 +1549,7 @@ pub unsafe fn cblas_csscal(N: blas_int, alpha: f32, X: *mut c_void, incX: blas_i
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_csscal(N: blas_int, alpha: f32, X: *mut c_void, incX: blas_int);
         }
         unsafe { cblas_csscal(N, alpha, X, incX) };
@@ -1562,7 +1571,7 @@ pub unsafe fn cblas_zdscal(N: blas_int, alpha: f64, X: *mut c_void, incX: blas_i
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_zdscal(N: blas_int, alpha: f64, X: *mut c_void, incX: blas_int);
         }
         unsafe { cblas_zdscal(N, alpha, X, incX) };
@@ -1584,7 +1593,7 @@ pub unsafe fn cblas_srotg(a: *mut f32, b: *mut f32, c: *mut f32, s: *mut f32) {
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_srotg(a: *mut f32, b: *mut f32, c: *mut f32, s: *mut f32);
         }
         unsafe { cblas_srotg(a, b, c, s) };
@@ -1606,7 +1615,7 @@ pub unsafe fn cblas_drotg(a: *mut f64, b: *mut f64, c: *mut f64, s: *mut f64) {
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_drotg(a: *mut f64, b: *mut f64, c: *mut f64, s: *mut f64);
         }
         unsafe { cblas_drotg(a, b, c, s) };
@@ -1628,7 +1637,7 @@ pub unsafe fn cblas_crotg(a: *mut c_void, b: *mut c_void, c: *mut f32, s: *mut c
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_crotg(a: *mut c_void, b: *mut c_void, c: *mut f32, s: *mut c_void);
         }
         unsafe { cblas_crotg(a, b, c, s) };
@@ -1650,7 +1659,7 @@ pub unsafe fn cblas_zrotg(a: *mut c_void, b: *mut c_void, c: *mut f64, s: *mut c
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_zrotg(a: *mut c_void, b: *mut c_void, c: *mut f64, s: *mut c_void);
         }
         unsafe { cblas_zrotg(a, b, c, s) };
@@ -1688,7 +1697,7 @@ pub unsafe fn cblas_srot(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_srot(
                 N: blas_int,
                 X: *mut f32,
@@ -1734,7 +1743,7 @@ pub unsafe fn cblas_drot(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_drot(
                 N: blas_int,
                 X: *mut f64,
@@ -1780,7 +1789,7 @@ pub unsafe fn cblas_csrot(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_csrot(
                 N: blas_int,
                 X: *mut c_void,
@@ -1826,7 +1835,7 @@ pub unsafe fn cblas_zdrot(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_zdrot(
                 N: blas_int,
                 X: *mut c_void,
@@ -1882,7 +1891,7 @@ pub unsafe fn cblas_sgemv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_sgemv(
                 layout: CBLAS_LAYOUT,
                 TransA: CBLAS_TRANSPOSE,
@@ -1947,7 +1956,7 @@ pub unsafe fn cblas_sgbmv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_sgbmv(
                 layout: CBLAS_LAYOUT,
                 TransA: CBLAS_TRANSPOSE,
@@ -2004,7 +2013,7 @@ pub unsafe fn cblas_strmv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_strmv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -2058,7 +2067,7 @@ pub unsafe fn cblas_stbmv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_stbmv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -2109,7 +2118,7 @@ pub unsafe fn cblas_stpmv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_stpmv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -2160,7 +2169,7 @@ pub unsafe fn cblas_strsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_strsv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -2214,7 +2223,7 @@ pub unsafe fn cblas_stbsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_stbsv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -2265,7 +2274,7 @@ pub unsafe fn cblas_stpsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_stpsv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -2322,7 +2331,7 @@ pub unsafe fn cblas_dgemv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dgemv(
                 layout: CBLAS_LAYOUT,
                 TransA: CBLAS_TRANSPOSE,
@@ -2387,7 +2396,7 @@ pub unsafe fn cblas_dgbmv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dgbmv(
                 layout: CBLAS_LAYOUT,
                 TransA: CBLAS_TRANSPOSE,
@@ -2444,7 +2453,7 @@ pub unsafe fn cblas_dtrmv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dtrmv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -2498,7 +2507,7 @@ pub unsafe fn cblas_dtbmv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dtbmv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -2549,7 +2558,7 @@ pub unsafe fn cblas_dtpmv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dtpmv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -2600,7 +2609,7 @@ pub unsafe fn cblas_dtrsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dtrsv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -2654,7 +2663,7 @@ pub unsafe fn cblas_dtbsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dtbsv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -2705,7 +2714,7 @@ pub unsafe fn cblas_dtpsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dtpsv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -2762,7 +2771,7 @@ pub unsafe fn cblas_cgemv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_cgemv(
                 layout: CBLAS_LAYOUT,
                 TransA: CBLAS_TRANSPOSE,
@@ -2827,7 +2836,7 @@ pub unsafe fn cblas_cgbmv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_cgbmv(
                 layout: CBLAS_LAYOUT,
                 TransA: CBLAS_TRANSPOSE,
@@ -2884,7 +2893,7 @@ pub unsafe fn cblas_ctrmv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_ctrmv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -2938,7 +2947,7 @@ pub unsafe fn cblas_ctbmv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_ctbmv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -2989,7 +2998,7 @@ pub unsafe fn cblas_ctpmv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_ctpmv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -3040,7 +3049,7 @@ pub unsafe fn cblas_ctrsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_ctrsv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -3094,7 +3103,7 @@ pub unsafe fn cblas_ctbsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_ctbsv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -3145,7 +3154,7 @@ pub unsafe fn cblas_ctpsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_ctpsv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -3202,7 +3211,7 @@ pub unsafe fn cblas_zgemv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_zgemv(
                 layout: CBLAS_LAYOUT,
                 TransA: CBLAS_TRANSPOSE,
@@ -3267,7 +3276,7 @@ pub unsafe fn cblas_zgbmv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_zgbmv(
                 layout: CBLAS_LAYOUT,
                 TransA: CBLAS_TRANSPOSE,
@@ -3324,7 +3333,7 @@ pub unsafe fn cblas_ztrmv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_ztrmv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -3378,7 +3387,7 @@ pub unsafe fn cblas_ztbmv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_ztbmv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -3429,7 +3438,7 @@ pub unsafe fn cblas_ztpmv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_ztpmv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -3480,7 +3489,7 @@ pub unsafe fn cblas_ztrsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_ztrsv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -3534,7 +3543,7 @@ pub unsafe fn cblas_ztbsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_ztbsv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -3585,7 +3594,7 @@ pub unsafe fn cblas_ztpsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_ztpsv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -3640,7 +3649,7 @@ pub unsafe fn cblas_ssymv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_ssymv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -3700,7 +3709,7 @@ pub unsafe fn cblas_ssbmv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_ssbmv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -3757,7 +3766,7 @@ pub unsafe fn cblas_sspmv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_sspmv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -3812,7 +3821,7 @@ pub unsafe fn cblas_sger(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_sger(
                 layout: CBLAS_LAYOUT,
                 M: blas_int,
@@ -3863,7 +3872,7 @@ pub unsafe fn cblas_ssyr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_ssyr(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -3910,7 +3919,7 @@ pub unsafe fn cblas_sspr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_sspr(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -3962,7 +3971,7 @@ pub unsafe fn cblas_ssyr2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_ssyr2(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -4015,7 +4024,7 @@ pub unsafe fn cblas_sspr2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_sspr2(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -4071,7 +4080,7 @@ pub unsafe fn cblas_dsymv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dsymv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -4131,7 +4140,7 @@ pub unsafe fn cblas_dsbmv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dsbmv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -4188,7 +4197,7 @@ pub unsafe fn cblas_dspmv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dspmv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -4243,7 +4252,7 @@ pub unsafe fn cblas_dger(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dger(
                 layout: CBLAS_LAYOUT,
                 M: blas_int,
@@ -4294,7 +4303,7 @@ pub unsafe fn cblas_dsyr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dsyr(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -4341,7 +4350,7 @@ pub unsafe fn cblas_dspr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dspr(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -4393,7 +4402,7 @@ pub unsafe fn cblas_dsyr2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dsyr2(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -4446,7 +4455,7 @@ pub unsafe fn cblas_dspr2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dspr2(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -4502,7 +4511,7 @@ pub unsafe fn cblas_chemv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_chemv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -4562,7 +4571,7 @@ pub unsafe fn cblas_chbmv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_chbmv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -4619,7 +4628,7 @@ pub unsafe fn cblas_chpmv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_chpmv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -4674,7 +4683,7 @@ pub unsafe fn cblas_cgeru(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_cgeru(
                 layout: CBLAS_LAYOUT,
                 M: blas_int,
@@ -4729,7 +4738,7 @@ pub unsafe fn cblas_cgerc(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_cgerc(
                 layout: CBLAS_LAYOUT,
                 M: blas_int,
@@ -4780,7 +4789,7 @@ pub unsafe fn cblas_cher(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_cher(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -4827,7 +4836,7 @@ pub unsafe fn cblas_chpr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_chpr(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -4879,7 +4888,7 @@ pub unsafe fn cblas_cher2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_cher2(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -4932,7 +4941,7 @@ pub unsafe fn cblas_chpr2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_chpr2(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -4988,7 +4997,7 @@ pub unsafe fn cblas_zhemv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_zhemv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -5048,7 +5057,7 @@ pub unsafe fn cblas_zhbmv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_zhbmv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -5105,7 +5114,7 @@ pub unsafe fn cblas_zhpmv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_zhpmv(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -5160,7 +5169,7 @@ pub unsafe fn cblas_zgeru(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_zgeru(
                 layout: CBLAS_LAYOUT,
                 M: blas_int,
@@ -5215,7 +5224,7 @@ pub unsafe fn cblas_zgerc(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_zgerc(
                 layout: CBLAS_LAYOUT,
                 M: blas_int,
@@ -5266,7 +5275,7 @@ pub unsafe fn cblas_zher(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_zher(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -5313,7 +5322,7 @@ pub unsafe fn cblas_zhpr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_zhpr(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -5365,7 +5374,7 @@ pub unsafe fn cblas_zher2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_zher2(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -5418,7 +5427,7 @@ pub unsafe fn cblas_zhpr2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_zhpr2(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -5480,7 +5489,7 @@ pub unsafe fn cblas_sgemm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_sgemm(
                 layout: CBLAS_LAYOUT,
                 TransA: CBLAS_TRANSPOSE,
@@ -5549,7 +5558,7 @@ pub unsafe fn cblas_sgemmtr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_sgemmtr(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -5616,7 +5625,7 @@ pub unsafe fn cblas_ssymm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_ssymm(
                 layout: CBLAS_LAYOUT,
                 Side: CBLAS_SIDE,
@@ -5676,7 +5685,7 @@ pub unsafe fn cblas_ssyrk(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_ssyrk(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -5738,7 +5747,7 @@ pub unsafe fn cblas_ssyr2k(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_ssyr2k(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -5800,7 +5809,7 @@ pub unsafe fn cblas_strmm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_strmm(
                 layout: CBLAS_LAYOUT,
                 Side: CBLAS_SIDE,
@@ -5861,7 +5870,7 @@ pub unsafe fn cblas_strsm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_strsm(
                 layout: CBLAS_LAYOUT,
                 Side: CBLAS_SIDE,
@@ -5926,7 +5935,7 @@ pub unsafe fn cblas_dgemm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dgemm(
                 layout: CBLAS_LAYOUT,
                 TransA: CBLAS_TRANSPOSE,
@@ -5995,7 +6004,7 @@ pub unsafe fn cblas_dgemmtr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dgemmtr(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -6062,7 +6071,7 @@ pub unsafe fn cblas_dsymm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dsymm(
                 layout: CBLAS_LAYOUT,
                 Side: CBLAS_SIDE,
@@ -6122,7 +6131,7 @@ pub unsafe fn cblas_dsyrk(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dsyrk(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -6184,7 +6193,7 @@ pub unsafe fn cblas_dsyr2k(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dsyr2k(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -6246,7 +6255,7 @@ pub unsafe fn cblas_dtrmm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dtrmm(
                 layout: CBLAS_LAYOUT,
                 Side: CBLAS_SIDE,
@@ -6307,7 +6316,7 @@ pub unsafe fn cblas_dtrsm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_dtrsm(
                 layout: CBLAS_LAYOUT,
                 Side: CBLAS_SIDE,
@@ -6372,7 +6381,7 @@ pub unsafe fn cblas_cgemm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_cgemm(
                 layout: CBLAS_LAYOUT,
                 TransA: CBLAS_TRANSPOSE,
@@ -6441,7 +6450,7 @@ pub unsafe fn cblas_cgemmtr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_cgemmtr(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -6508,7 +6517,7 @@ pub unsafe fn cblas_csymm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_csymm(
                 layout: CBLAS_LAYOUT,
                 Side: CBLAS_SIDE,
@@ -6568,7 +6577,7 @@ pub unsafe fn cblas_csyrk(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_csyrk(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -6630,7 +6639,7 @@ pub unsafe fn cblas_csyr2k(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_csyr2k(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -6692,7 +6701,7 @@ pub unsafe fn cblas_ctrmm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_ctrmm(
                 layout: CBLAS_LAYOUT,
                 Side: CBLAS_SIDE,
@@ -6753,7 +6762,7 @@ pub unsafe fn cblas_ctrsm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_ctrsm(
                 layout: CBLAS_LAYOUT,
                 Side: CBLAS_SIDE,
@@ -6818,7 +6827,7 @@ pub unsafe fn cblas_zgemm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_zgemm(
                 layout: CBLAS_LAYOUT,
                 TransA: CBLAS_TRANSPOSE,
@@ -6887,7 +6896,7 @@ pub unsafe fn cblas_zgemmtr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_zgemmtr(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -6954,7 +6963,7 @@ pub unsafe fn cblas_zsymm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_zsymm(
                 layout: CBLAS_LAYOUT,
                 Side: CBLAS_SIDE,
@@ -7014,7 +7023,7 @@ pub unsafe fn cblas_zsyrk(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_zsyrk(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -7076,7 +7085,7 @@ pub unsafe fn cblas_zsyr2k(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_zsyr2k(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -7138,7 +7147,7 @@ pub unsafe fn cblas_ztrmm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_ztrmm(
                 layout: CBLAS_LAYOUT,
                 Side: CBLAS_SIDE,
@@ -7199,7 +7208,7 @@ pub unsafe fn cblas_ztrsm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_ztrsm(
                 layout: CBLAS_LAYOUT,
                 Side: CBLAS_SIDE,
@@ -7262,7 +7271,7 @@ pub unsafe fn cblas_chemm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_chemm(
                 layout: CBLAS_LAYOUT,
                 Side: CBLAS_SIDE,
@@ -7322,7 +7331,7 @@ pub unsafe fn cblas_cherk(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_cherk(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -7384,7 +7393,7 @@ pub unsafe fn cblas_cher2k(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_cher2k(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -7448,7 +7457,7 @@ pub unsafe fn cblas_zhemm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_zhemm(
                 layout: CBLAS_LAYOUT,
                 Side: CBLAS_SIDE,
@@ -7508,7 +7517,7 @@ pub unsafe fn cblas_zherk(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_zherk(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -7570,7 +7579,7 @@ pub unsafe fn cblas_zher2k(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_zher2k(
                 layout: CBLAS_LAYOUT,
                 Uplo: CBLAS_UPLO,
@@ -7606,7 +7615,7 @@ pub unsafe fn cblas_xerbla(p: blas_int, rout: *const c_char, form: *const c_char
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cblas_xerbla(p: blas_int, rout: *const c_char, form: *const c_char, ...);
         }
         unsafe { cblas_xerbla(p, rout, form) };

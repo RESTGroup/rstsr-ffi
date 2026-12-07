@@ -22,7 +22,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install clippy
         run: rustup component add clippy
-      - name: clippy
+      # `--all-features` cannot build openblas (quad + extended precision) or
+      # blis (flame + ilp64) by design; the per-crate steps below are the real
+      # gates, so this workspace-wide step must not skip them.
+      - name: clippy (workspace, advisory)
+        continue-on-error: true
         run: cargo clippy --all-targets --all-features -- -D warnings
       # `--all-features` enables `dynamic_loading`, which compiles the generated declarations out;
       # this crate's declarations must also compile for the default feature set (what docs.rs builds).
@@ -51,15 +55,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install bindgen (pinned), tree-sitter and rustfmt
+      - name: Install bindgen (pinned), tree-sitter, libclang and rustfmt
         run: |
+          sudo apt-get update
+          sudo apt-get install -y libclang-dev
           cargo install bindgen-cli --version 0.73.2
-          pip install tree_sitter tree_sitter_rust
+          pip install tree_sitter==0.26.0 tree_sitter_rust==0.24.2
           rustup component add rustfmt
       - name: Regenerate and compare
         run: python3 rstsr-lapack-ffi/scripts/perform_bindgen.py --check
         env:
           RSTSR_LAPACK_REPO: ${{ github.workspace }}/lapack-upstream
+      - name: Vendored headers match upstream
+        run: git diff --exit-code -- rstsr-lapack-ffi/header
 
   # The Accelerate bindings compile anywhere but only link on macOS.
   test-macos:
@@ -68,7 +76,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install clippy
         run: rustup component add clippy
-      - name: clippy
+      # same workspace-wide `--all-features` limitation as the `clippy` job
+      - name: clippy (workspace, advisory)
+        continue-on-error: true
         run: cargo clippy --all-targets --all-features -- -D warnings
       - name: test (static, LP64)
         run: cargo test -p rstsr-accelerate-ffi

@@ -17,7 +17,7 @@ This crate supports dynamic loading.
 
 If you want to use dynamic loading, please enable cargo feature `dynamic-loading` when cargo build.
 
-The dynamic loading will try to find proper library when your program initializes.
+The dynamic loading will find the proper library when a function of that module is first called.
 - This crate will automatically detect proper libraries, if these libraries are in environmental path `LD_LIBRARY_PATH` (Linux) `DYLD_LIBRARY_PATH` (Mac OS), `PATH` (Windows).
 - If you want to override the library to be loaded, please set these shell environmental variables to the dynamic library path:
     - `RSTSR_DYLOAD_BLAS` for `rstsr_lapack_ffi::blas`;

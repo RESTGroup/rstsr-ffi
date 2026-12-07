@@ -12,13 +12,13 @@ mod blas {
 
     #[test]
     fn playground() {
-        println!("Loaded BLAS library: {:?}", rstsr_lapack_ffi::blas::loaded_library_paths());
         let a: Vec<f64> = vec![1.0, 2.0, 3.0, 4.0];
         let b: Vec<f64> = vec![5.0, 6.0, 7.0, 8.0];
         let mut c: f64 = 0.0;
         let n = 4;
         let incx = 1;
         unsafe { ddotsub_(&n, a.as_ptr(), &incx, b.as_ptr(), &incx, &mut c) };
+        println!("Loaded BLAS library: {:?}", rstsr_lapack_ffi::blas::loaded_library_paths());
         assert_eq!(c, 70.0);
         let c = unsafe { ddot_(&n, a.as_ptr(), &incx, b.as_ptr(), &incx) };
         assert_eq!(c, 70.0);
@@ -31,12 +31,12 @@ mod cblas {
 
     #[test]
     fn playground() {
-        println!("Loaded CBLAS library: {:?}", rstsr_lapack_ffi::cblas::loaded_library_paths());
         let a: Vec<f64> = vec![1.0, 2.0, 3.0, 4.0];
         let b: Vec<f64> = vec![5.0, 6.0, 7.0, 8.0];
         let n = 4;
         let incx = 1;
         let c = unsafe { cblas_ddot(n, a.as_ptr(), incx, b.as_ptr(), incx) };
+        println!("Loaded CBLAS library: {:?}", rstsr_lapack_ffi::cblas::loaded_library_paths());
         assert_eq!(c, 70.0);
     }
 }
@@ -47,7 +47,6 @@ mod lapack {
 
     #[test]
     fn playground() {
-        println!("Loaded LAPACK library: {:?}", rstsr_lapack_ffi::lapack::loaded_library_paths());
         let mut a: Vec<f64> = vec![2.0, 1.0, 3.0, 4.0];
         let uplo = 'L';
         let n = 2;
@@ -56,6 +55,7 @@ mod lapack {
         unsafe {
             dpotrf_(&uplo as *const _ as *const _, &n, a.as_mut_ptr(), &lda, &mut info);
         }
+        println!("Loaded LAPACK library: {:?}", rstsr_lapack_ffi::lapack::loaded_library_paths());
         println!("{a:?}");
         assert_eq!(info, 0);
     }
@@ -67,13 +67,13 @@ mod lapacke {
 
     #[test]
     fn playground() {
-        println!("Loaded LAPACKE library: {:?}", rstsr_lapack_ffi::lapacke::loaded_library_paths());
         let mut a: Vec<f64> = vec![2.0, 1.0, 3.0, 4.0];
         let layout = LAPACK_COL_MAJOR;
         let uplo = 'L';
         let n = 2;
         let lda = 2;
         let info = unsafe { LAPACKE_dpotrf(layout, uplo as _, n, a.as_mut_ptr(), lda) };
+        println!("Loaded LAPACKE library: {:?}", rstsr_lapack_ffi::lapacke::loaded_library_paths());
         println!("{a:?}");
         assert_eq!(info, 0);
     }

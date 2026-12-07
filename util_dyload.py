@@ -64,15 +64,18 @@ def dyload_fn_split(node):
     # Keep those pairs in `symbols`, out of `cfg_attributes`: `link_name` is invalid
     # on struct fields and on the wrapper functions.
     result["symbols"] = []
+    result["links"] = []
     attributes = []
     for attr in result["cfg_attributes"]:
         match = _LINK_NAME_CONDITIONAL.fullmatch(attr)
         if match is not None:
             result["symbols"].append((match.group("cond"), match.group("sym")))
+            result["links"].append(attr)
             continue
         match = _LINK_NAME.fullmatch(attr)
         if match is not None:
             result["symbols"].append((None, match.group("sym")))
+            result["links"].append(attr)
             continue
         if attr.startswith(("#[cfg(", "#[cfg_attr(")):
             attributes.append(attr)
@@ -482,8 +485,9 @@ def _split_attrs(attrs):
 
 
 def _adapter(dict_fn, block_cfgs):
-    cfgs, links, symbols = _split_attrs(_preceding_attrs(dict_fn["identifier"]))
-    cfgs = block_cfgs + [a for a in dict_fn["cfg_attributes"] if a not in cfgs] + cfgs
+    cfgs = block_cfgs + dict_fn["cfg_attributes"]
+    links = dict_fn["links"]
+    symbols = dict_fn["symbols"]
     identifier = dict_fn["identifier"].text.decode("utf8")
     parameters_extern = dict_fn["parameters"].text.decode("utf8")
     # a Rust `fn` cannot be variadic: the wrapper takes the named parameters only
@@ -500,9 +504,14 @@ def _adapter(dict_fn, block_cfgs):
             f"conditional and unconditional link names mixed for `{identifier}`"
         )
         lookups = [
-            f"#[cfg({cond})]\n            _p = unsafe {{ lookup(\"{sym}\") }};"
+            f"#[cfg({cond})]\n            {{\n                _p = unsafe {{ lookup(\"{sym}\") }};\n            }}"
             for cond, sym in symbols
         ]
+        # without a matching `cfg_attr`, `link_name` falls back to the identifier
+        conds = ", ".join(cond for cond, _ in symbols)
+        lookups.append(
+            f'#[cfg(not(any({conds})))]\n            {{\n                _p = unsafe {{ lookup("{identifier}") }};\n            }}'
+        )
     call = f"unsafe {{ _f({args}) }}" + ("" if dict_fn["return_type"] is not None else ";")
     joined_lookups = "\n            ".join(lookups)
     lines = "".join(attr + "\n" for attr in cfgs)
@@ -523,9 +532,9 @@ def _adapter(dict_fn, block_cfgs):
         "    }\n"
         f'    #[cfg(not(feature = "{FEATURE_DYLOAD}"))]\n'
         "    {\n"
-        + "".join(f"        {attr}\n" for attr in links)
-        + '        extern "C" {\n'
-        f"            {vis}fn {identifier}{parameters_extern}{ret};\n"
+        '        unsafe extern "C" {\n'
+        + "".join(f"            {attr}\n" for attr in links)
+        + f"            {vis}fn {identifier}{parameters_extern}{ret};\n"
         "        }\n"
         f"        unsafe {{ {identifier}({args}) }}"
         + ("" if dict_fn["return_type"] is not None else ";")
@@ -555,9 +564,9 @@ def _accessor(node, block_cfgs):
         f'    {{ (unsafe {{ lookup_ptr("{symbol}") }}) as {ptr} {ty} }}\n'
         f'    #[cfg(not(feature = "{FEATURE_DYLOAD}"))]\n'
         "    {\n"
-        + "".join(f"        {attr}\n" for attr in links)
-        + '        extern "C" {\n'
-        f"            {vis}{static_kw} {identifier}: {ty};\n"
+        '        unsafe extern "C" {\n'
+        + "".join(f"            {attr}\n" for attr in links)
+        + f"            {vis}{static_kw} {identifier}: {ty};\n"
         "        }\n"
         f"        unsafe {{ core::ptr::{addr}({identifier}) }}\n"
         "    }\n"
@@ -565,15 +574,14 @@ def _accessor(node, block_cfgs):
     )
 
 
-def dyload_main_unified(token, token_extra=None, module=None, loader=None):
+def dyload_main_unified(token, token_extra=None, loader=None):
     """Emit the unified single-file module (see the block comment above).
 
-    `module` names the module (for `MOD_NAME`); `loader` is the per-module
-    parameter table: `lib_name`, `show`, `link`, `variants` (library-name
-    stems accepted besides the link name), `probe` (symbol checked at load)
-    and optional `keep_all=False` for the "first candidate wins" rule.
+    `loader` is the per-module parameter table: `lib_name`, `show`, `link`,
+    `variants` (library-name stems accepted besides the link name), `probe`
+    (symbol checked at load) and optional `keep_all=False` for the
+    "first candidate wins" rule.
     """
-    assert module is not None, "module name is required"
     assert loader is not None, "per-module loader table is required"
     token = _strip_cvoid_returns(token)
     if token_extra is not None:
@@ -581,19 +589,23 @@ def dyload_main_unified(token, token_extra=None, module=None, loader=None):
     parser = Parser(Language(tree_sitter_rust.language()))
 
     def emit(text):
-        source = text.replace('unsafe extern "C"', 'extern "C"')
+        source = text
         parsed = parser.parse(bytes(source, "utf8"))
         pieces, pos, counters = [], 0, {"fn": 0, "static": 0}
         for block in [n for n in parsed.root_node.children if n.type == "foreign_mod_item"]:
             block_cfgs = [a for a in _preceding_attrs(block) if a.startswith(("#[cfg(", "#[cfg_attr("))]
             pieces.append(source[pos:block.start_byte])
+            # the copied prefix already carries the block attributes
+            first_item = True
             for node in block.children[-1].children:
                 if node.type == "function_signature_item":
-                    pieces.append(_adapter(dyload_fn_split(node), block_cfgs))
+                    pieces.append(_adapter(dyload_fn_split(node), [] if first_item else block_cfgs))
                     counters["fn"] += 1
+                    first_item = False
                 elif node.type == "static_item":
-                    pieces.append(_accessor(node, block_cfgs))
+                    pieces.append(_accessor(node, [] if first_item else block_cfgs))
                     counters["static"] += 1
+                    first_item = False
             pos = block.end_byte
         pieces.append(source[pos:])
         # the unified file is one scope: no `use super::*` indirection
@@ -689,7 +701,8 @@ mod __loader {
                 panic_no_lib_found(&candidates, &err_msg);
             }
             if !probe_loaded(&libs) {
-                panic_condition_not_met();
+                let found = libs.iter().map(|(_, path)| path.as_str()).collect::<Vec<_>>();
+                panic_condition_not_met(&found);
             }
             libs
         })
@@ -731,7 +744,16 @@ mod __loader {
 
     fn panic_missing_symbol(name: &str) -> ! {
         panic!(
-            "Missing symbol `{name}` in {LIB_NAME_SHOW} (`{LIB_NAME_LINK}`), module `{MOD_NAME}`. Loaded: {:?}",
+            r#"
+This happens in module `{MOD_NAME}`.
+Missing symbol `{name}` in {LIB_NAME_SHOW} (`{LIB_NAME_LINK}`).
+Loaded libraries: {:?}
+
+Please check
+- if the {LIB_NAME_SHOW} library in use provides this symbol (symbols differ between versions and distributions).
+- if `RSTSR_DYLOAD_{LIB_NAME}` or `RSTSR_DYLOAD` points to the intended library; the first library defining a symbol wins.
+- if dynamic-loading is not desired, please disable the `dynamic-loading` feature in your `Cargo.toml` (by something like --no-default-features).
+"#,
             loaded_library_paths()
         )
     }
@@ -757,7 +779,7 @@ Error message(s):
         )
     }
 
-    fn panic_condition_not_met() -> ! {
+    fn panic_condition_not_met(found: &[&str]) -> ! {
         panic!(
             r#"
 This happens in module `{MOD_NAME}`.
@@ -769,8 +791,7 @@ Please check
 - if dynamic-loading is not desired, please disable the `dynamic-loading` feature in your `Cargo.toml` (by something like --no-default-features).
 - if you want to provide custom {LIB_NAME_SHOW} library, use environment variable `RSTSR_DYLOAD_{LIB_NAME}` or `RSTSR_DYLOAD` to specify the path to the library.
 - sequence of libraries matters: `RSTSR_DYLOAD_{LIB_NAME}` will be tried first, then `RSTSR_DYLOAD`, then system dynamic library search paths.
-"#,
-            found = loaded_library_paths()
+"#
         )
     }
 }

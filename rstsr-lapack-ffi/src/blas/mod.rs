@@ -98,7 +98,8 @@ mod __loader {
                 panic_no_lib_found(&candidates, &err_msg);
             }
             if !probe_loaded(&libs) {
-                panic_condition_not_met();
+                let found = libs.iter().map(|(_, path)| path.as_str()).collect::<Vec<_>>();
+                panic_condition_not_met(&found);
             }
             libs
         })
@@ -140,7 +141,16 @@ mod __loader {
 
     fn panic_missing_symbol(name: &str) -> ! {
         panic!(
-            "Missing symbol `{name}` in {LIB_NAME_SHOW} (`{LIB_NAME_LINK}`), module `{MOD_NAME}`. Loaded: {:?}",
+            r#"
+This happens in module `{MOD_NAME}`.
+Missing symbol `{name}` in {LIB_NAME_SHOW} (`{LIB_NAME_LINK}`).
+Loaded libraries: {:?}
+
+Please check
+- if the {LIB_NAME_SHOW} library in use provides this symbol (symbols differ between versions and distributions).
+- if `RSTSR_DYLOAD_{LIB_NAME}` or `RSTSR_DYLOAD` points to the intended library; the first library defining a symbol wins.
+- if dynamic-loading is not desired, please disable the `dynamic-loading` feature in your `Cargo.toml` (by something like --no-default-features).
+"#,
             loaded_library_paths()
         )
     }
@@ -166,7 +176,7 @@ Error message(s):
         )
     }
 
-    fn panic_condition_not_met() -> ! {
+    fn panic_condition_not_met(found: &[&str]) -> ! {
         panic!(
             r#"
 This happens in module `{MOD_NAME}`.
@@ -178,8 +188,7 @@ Please check
 - if dynamic-loading is not desired, please disable the `dynamic-loading` feature in your `Cargo.toml` (by something like --no-default-features).
 - if you want to provide custom {LIB_NAME_SHOW} library, use environment variable `RSTSR_DYLOAD_{LIB_NAME}` or `RSTSR_DYLOAD` to specify the path to the library.
 - sequence of libraries matters: `RSTSR_DYLOAD_{LIB_NAME}` will be tried first, then `RSTSR_DYLOAD`, then system dynamic library search paths.
-"#,
-            found = loaded_library_paths()
+"#
         )
     }
 }
@@ -207,7 +216,7 @@ pub unsafe fn xerbla_(arg1: *mut c_char, arg2: *mut c_void) {
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn xerbla_(arg1: *mut c_char, arg2: *mut c_void);
         }
         unsafe { xerbla_(arg1, arg2) };
@@ -245,7 +254,7 @@ pub unsafe fn srot_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn srot_(
                 arg1: *const blas_int,
                 arg2: *mut f32,
@@ -276,7 +285,7 @@ pub unsafe fn srotg_(arg1: *mut f32, arg2: *mut f32, arg3: *mut f32, arg4: *mut 
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn srotg_(arg1: *mut f32, arg2: *mut f32, arg3: *mut f32, arg4: *mut f32);
         }
         unsafe { srotg_(arg1, arg2, arg3, arg4) };
@@ -312,7 +321,7 @@ pub unsafe fn srotm_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn srotm_(
                 arg1: *const blas_int,
                 arg2: *mut f32,
@@ -353,7 +362,7 @@ pub unsafe fn srotmg_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn srotmg_(
                 arg1: *mut f32,
                 arg2: *mut f32,
@@ -393,7 +402,7 @@ pub unsafe fn sswap_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn sswap_(
                 arg1: *const blas_int,
                 arg2: *mut f32,
@@ -433,7 +442,7 @@ pub unsafe fn scopy_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn scopy_(
                 arg1: *const blas_int,
                 arg2: *const f32,
@@ -475,7 +484,7 @@ pub unsafe fn saxpy_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn saxpy_(
                 arg1: *const blas_int,
                 arg2: *const f32,
@@ -518,7 +527,7 @@ pub unsafe fn sdotsub_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn sdotsub_(
                 arg1: *const blas_int,
                 arg2: *const f32,
@@ -563,7 +572,7 @@ pub unsafe fn sdsdotsub_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn sdsdotsub_(
                 arg1: *const blas_int,
                 arg2: *const f32,
@@ -603,7 +612,7 @@ pub unsafe fn sscal_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn sscal_(
                 arg1: *const blas_int,
                 arg2: *const f32,
@@ -640,7 +649,7 @@ pub unsafe fn snrm2sub_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn snrm2sub_(
                 arg1: *const blas_int,
                 arg2: *const f32,
@@ -677,7 +686,7 @@ pub unsafe fn sasumsub_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn sasumsub_(
                 arg1: *const blas_int,
                 arg2: *const f32,
@@ -714,7 +723,7 @@ pub unsafe fn isamaxsub_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn isamaxsub_(
                 arg1: *const blas_int,
                 arg2: *const f32,
@@ -757,7 +766,7 @@ pub unsafe fn drot_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn drot_(
                 arg1: *const blas_int,
                 arg2: *mut f64,
@@ -788,7 +797,7 @@ pub unsafe fn drotg_(arg1: *mut f64, arg2: *mut f64, arg3: *mut f64, arg4: *mut 
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn drotg_(arg1: *mut f64, arg2: *mut f64, arg3: *mut f64, arg4: *mut f64);
         }
         unsafe { drotg_(arg1, arg2, arg3, arg4) };
@@ -824,7 +833,7 @@ pub unsafe fn drotm_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn drotm_(
                 arg1: *const blas_int,
                 arg2: *mut f64,
@@ -865,7 +874,7 @@ pub unsafe fn drotmg_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn drotmg_(
                 arg1: *mut f64,
                 arg2: *mut f64,
@@ -905,7 +914,7 @@ pub unsafe fn dswap_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dswap_(
                 arg1: *const blas_int,
                 arg2: *mut f64,
@@ -945,7 +954,7 @@ pub unsafe fn dcopy_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dcopy_(
                 arg1: *const blas_int,
                 arg2: *const f64,
@@ -987,7 +996,7 @@ pub unsafe fn daxpy_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn daxpy_(
                 arg1: *const blas_int,
                 arg2: *const f64,
@@ -1030,7 +1039,7 @@ pub unsafe fn dsdotsub_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dsdotsub_(
                 arg1: *const blas_int,
                 arg2: *const f32,
@@ -1073,7 +1082,7 @@ pub unsafe fn ddotsub_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn ddotsub_(
                 arg1: *const blas_int,
                 arg2: *const f64,
@@ -1112,7 +1121,7 @@ pub unsafe fn dscal_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dscal_(
                 arg1: *const blas_int,
                 arg2: *const f64,
@@ -1149,7 +1158,7 @@ pub unsafe fn dnrm2sub_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dnrm2sub_(
                 arg1: *const blas_int,
                 arg2: *const f64,
@@ -1186,7 +1195,7 @@ pub unsafe fn dasumsub_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dasumsub_(
                 arg1: *const blas_int,
                 arg2: *const f64,
@@ -1223,7 +1232,7 @@ pub unsafe fn idamaxsub_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn idamaxsub_(
                 arg1: *const blas_int,
                 arg2: *const f64,
@@ -1255,7 +1264,7 @@ pub unsafe fn crotg_(arg1: *mut c_void, arg2: *mut c_void, arg3: *mut f32, arg4:
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn crotg_(arg1: *mut c_void, arg2: *mut c_void, arg3: *mut f32, arg4: *mut c_void);
         }
         unsafe { crotg_(arg1, arg2, arg3, arg4) };
@@ -1293,7 +1302,7 @@ pub unsafe fn csrot_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn csrot_(
                 arg1: *const blas_int,
                 X: *mut c_void,
@@ -1335,7 +1344,7 @@ pub unsafe fn cswap_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cswap_(
                 arg1: *const blas_int,
                 arg2: *mut c_void,
@@ -1375,7 +1384,7 @@ pub unsafe fn ccopy_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn ccopy_(
                 arg1: *const blas_int,
                 arg2: *const c_void,
@@ -1417,7 +1426,7 @@ pub unsafe fn caxpy_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn caxpy_(
                 arg1: *const blas_int,
                 arg2: *const c_void,
@@ -1460,7 +1469,7 @@ pub unsafe fn cdotcsub_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cdotcsub_(
                 arg1: *const blas_int,
                 arg2: *const c_void,
@@ -1503,7 +1512,7 @@ pub unsafe fn cdotusub_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cdotusub_(
                 arg1: *const blas_int,
                 arg2: *const c_void,
@@ -1542,7 +1551,7 @@ pub unsafe fn cscal_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cscal_(
                 arg1: *const blas_int,
                 arg2: *const c_void,
@@ -1579,7 +1588,7 @@ pub unsafe fn icamaxsub_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn icamaxsub_(
                 arg1: *const blas_int,
                 arg2: *const c_void,
@@ -1616,7 +1625,7 @@ pub unsafe fn csscal_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn csscal_(
                 arg1: *const blas_int,
                 arg2: *const f32,
@@ -1653,7 +1662,7 @@ pub unsafe fn scnrm2sub_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn scnrm2sub_(
                 arg1: *const blas_int,
                 arg2: *const c_void,
@@ -1690,7 +1699,7 @@ pub unsafe fn scasumsub_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn scasumsub_(
                 arg1: *const blas_int,
                 arg2: *const c_void,
@@ -1717,7 +1726,7 @@ pub unsafe fn scabs1sub_(arg1: *const c_void, arg2: *mut f32) {
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn scabs1sub_(arg1: *const c_void, arg2: *mut f32);
         }
         unsafe { scabs1sub_(arg1, arg2) };
@@ -1744,7 +1753,7 @@ pub unsafe fn zrotg_(arg1: *mut c_void, arg2: *mut c_void, arg3: *mut f64, arg4:
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zrotg_(arg1: *mut c_void, arg2: *mut c_void, arg3: *mut f64, arg4: *mut c_void);
         }
         unsafe { zrotg_(arg1, arg2, arg3, arg4) };
@@ -1782,7 +1791,7 @@ pub unsafe fn zdrot_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zdrot_(
                 arg1: *const blas_int,
                 X: *mut c_void,
@@ -1824,7 +1833,7 @@ pub unsafe fn zswap_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zswap_(
                 arg1: *const blas_int,
                 arg2: *mut c_void,
@@ -1864,7 +1873,7 @@ pub unsafe fn zcopy_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zcopy_(
                 arg1: *const blas_int,
                 arg2: *const c_void,
@@ -1906,7 +1915,7 @@ pub unsafe fn zaxpy_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zaxpy_(
                 arg1: *const blas_int,
                 arg2: *const c_void,
@@ -1949,7 +1958,7 @@ pub unsafe fn zdotcsub_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zdotcsub_(
                 arg1: *const blas_int,
                 arg2: *const c_void,
@@ -1992,7 +2001,7 @@ pub unsafe fn zdotusub_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zdotusub_(
                 arg1: *const blas_int,
                 arg2: *const c_void,
@@ -2031,7 +2040,7 @@ pub unsafe fn zdscal_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zdscal_(
                 arg1: *const blas_int,
                 arg2: *const f64,
@@ -2068,7 +2077,7 @@ pub unsafe fn zscal_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zscal_(
                 arg1: *const blas_int,
                 arg2: *const c_void,
@@ -2105,7 +2114,7 @@ pub unsafe fn dznrm2sub_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dznrm2sub_(
                 arg1: *const blas_int,
                 arg2: *const c_void,
@@ -2142,7 +2151,7 @@ pub unsafe fn dzasumsub_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dzasumsub_(
                 arg1: *const blas_int,
                 arg2: *const c_void,
@@ -2179,7 +2188,7 @@ pub unsafe fn izamaxsub_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn izamaxsub_(
                 arg1: *const blas_int,
                 arg2: *const c_void,
@@ -2206,7 +2215,7 @@ pub unsafe fn dcabs1sub_(arg1: *const c_void, arg2: *mut f64) {
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dcabs1sub_(arg1: *const c_void, arg2: *mut f64);
         }
         unsafe { dcabs1sub_(arg1, arg2) };
@@ -2252,7 +2261,7 @@ pub unsafe fn sgemv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn sgemv_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -2316,7 +2325,7 @@ pub unsafe fn sgbmv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn sgbmv_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -2376,7 +2385,7 @@ pub unsafe fn ssymv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn ssymv_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -2433,7 +2442,7 @@ pub unsafe fn ssbmv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn ssbmv_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -2487,7 +2496,7 @@ pub unsafe fn sspmv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn sspmv_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -2537,7 +2546,7 @@ pub unsafe fn strmv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn strmv_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -2588,7 +2597,7 @@ pub unsafe fn stbmv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn stbmv_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -2638,7 +2647,7 @@ pub unsafe fn strsv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn strsv_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -2689,7 +2698,7 @@ pub unsafe fn stbsv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn stbsv_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -2737,7 +2746,7 @@ pub unsafe fn stpmv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn stpmv_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -2783,7 +2792,7 @@ pub unsafe fn stpsv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn stpsv_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -2833,7 +2842,7 @@ pub unsafe fn sger_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn sger_(
                 arg1: *const blas_int,
                 arg2: *const blas_int,
@@ -2881,7 +2890,7 @@ pub unsafe fn ssyr_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn ssyr_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -2925,7 +2934,7 @@ pub unsafe fn sspr_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn sspr_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -2972,7 +2981,7 @@ pub unsafe fn sspr2_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn sspr2_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -3023,7 +3032,7 @@ pub unsafe fn ssyr2_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn ssyr2_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -3079,7 +3088,7 @@ pub unsafe fn dgemv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dgemv_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -3143,7 +3152,7 @@ pub unsafe fn dgbmv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dgbmv_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -3203,7 +3212,7 @@ pub unsafe fn dsymv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dsymv_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -3260,7 +3269,7 @@ pub unsafe fn dsbmv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dsbmv_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -3314,7 +3323,7 @@ pub unsafe fn dspmv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dspmv_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -3364,7 +3373,7 @@ pub unsafe fn dtrmv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dtrmv_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -3415,7 +3424,7 @@ pub unsafe fn dtbmv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dtbmv_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -3465,7 +3474,7 @@ pub unsafe fn dtrsv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dtrsv_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -3516,7 +3525,7 @@ pub unsafe fn dtbsv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dtbsv_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -3564,7 +3573,7 @@ pub unsafe fn dtpmv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dtpmv_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -3610,7 +3619,7 @@ pub unsafe fn dtpsv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dtpsv_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -3660,7 +3669,7 @@ pub unsafe fn dger_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dger_(
                 arg1: *const blas_int,
                 arg2: *const blas_int,
@@ -3708,7 +3717,7 @@ pub unsafe fn dsyr_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dsyr_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -3752,7 +3761,7 @@ pub unsafe fn dspr_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dspr_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -3799,7 +3808,7 @@ pub unsafe fn dspr2_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dspr2_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -3850,7 +3859,7 @@ pub unsafe fn dsyr2_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dsyr2_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -3906,7 +3915,7 @@ pub unsafe fn cgemv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cgemv_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -3970,7 +3979,7 @@ pub unsafe fn cgbmv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cgbmv_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -4030,7 +4039,7 @@ pub unsafe fn chemv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn chemv_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -4087,7 +4096,7 @@ pub unsafe fn chbmv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn chbmv_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -4141,7 +4150,7 @@ pub unsafe fn chpmv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn chpmv_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -4191,7 +4200,7 @@ pub unsafe fn ctrmv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn ctrmv_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -4242,7 +4251,7 @@ pub unsafe fn ctbmv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn ctbmv_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -4290,7 +4299,7 @@ pub unsafe fn ctpmv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn ctpmv_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -4338,7 +4347,7 @@ pub unsafe fn ctrsv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn ctrsv_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -4389,7 +4398,7 @@ pub unsafe fn ctbsv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn ctbsv_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -4437,7 +4446,7 @@ pub unsafe fn ctpsv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn ctpsv_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -4487,7 +4496,7 @@ pub unsafe fn cgerc_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cgerc_(
                 arg1: *const blas_int,
                 arg2: *const blas_int,
@@ -4539,7 +4548,7 @@ pub unsafe fn cgeru_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cgeru_(
                 arg1: *const blas_int,
                 arg2: *const blas_int,
@@ -4587,7 +4596,7 @@ pub unsafe fn cher_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cher_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -4637,7 +4646,7 @@ pub unsafe fn cher2_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cher2_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -4683,7 +4692,7 @@ pub unsafe fn chpr_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn chpr_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -4730,7 +4739,7 @@ pub unsafe fn chpr2_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn chpr2_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -4785,7 +4794,7 @@ pub unsafe fn zgemv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zgemv_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -4849,7 +4858,7 @@ pub unsafe fn zgbmv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zgbmv_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -4909,7 +4918,7 @@ pub unsafe fn zhemv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zhemv_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -4966,7 +4975,7 @@ pub unsafe fn zhbmv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zhbmv_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -5020,7 +5029,7 @@ pub unsafe fn zhpmv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zhpmv_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -5070,7 +5079,7 @@ pub unsafe fn ztrmv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn ztrmv_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -5121,7 +5130,7 @@ pub unsafe fn ztbmv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn ztbmv_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -5169,7 +5178,7 @@ pub unsafe fn ztpmv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn ztpmv_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -5217,7 +5226,7 @@ pub unsafe fn ztrsv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn ztrsv_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -5268,7 +5277,7 @@ pub unsafe fn ztbsv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn ztbsv_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -5316,7 +5325,7 @@ pub unsafe fn ztpsv_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn ztpsv_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -5366,7 +5375,7 @@ pub unsafe fn zgerc_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zgerc_(
                 arg1: *const blas_int,
                 arg2: *const blas_int,
@@ -5418,7 +5427,7 @@ pub unsafe fn zgeru_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zgeru_(
                 arg1: *const blas_int,
                 arg2: *const blas_int,
@@ -5466,7 +5475,7 @@ pub unsafe fn zher_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zher_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -5516,7 +5525,7 @@ pub unsafe fn zher2_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zher2_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -5562,7 +5571,7 @@ pub unsafe fn zhpr_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zhpr_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -5609,7 +5618,7 @@ pub unsafe fn zhpr2_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zhpr2_(
                 arg1: *mut c_char,
                 arg2: *const blas_int,
@@ -5670,7 +5679,7 @@ pub unsafe fn sgemm_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn sgemm_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -5738,7 +5747,7 @@ pub unsafe fn sgemmtr_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn sgemmtr_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -5804,7 +5813,7 @@ pub unsafe fn ssymm_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn ssymm_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -5863,7 +5872,7 @@ pub unsafe fn ssyrk_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn ssyrk_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -5922,7 +5931,7 @@ pub unsafe fn ssyr2k_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn ssyr2k_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -5983,7 +5992,7 @@ pub unsafe fn strmm_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn strmm_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -6041,7 +6050,7 @@ pub unsafe fn strsm_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn strsm_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -6105,7 +6114,7 @@ pub unsafe fn dgemm_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dgemm_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -6173,7 +6182,7 @@ pub unsafe fn dgemmtr_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dgemmtr_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -6239,7 +6248,7 @@ pub unsafe fn dsymm_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dsymm_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -6298,7 +6307,7 @@ pub unsafe fn dsyrk_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dsyrk_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -6357,7 +6366,7 @@ pub unsafe fn dsyr2k_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dsyr2k_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -6418,7 +6427,7 @@ pub unsafe fn dtrmm_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dtrmm_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -6476,7 +6485,7 @@ pub unsafe fn dtrsm_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dtrsm_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -6540,7 +6549,7 @@ pub unsafe fn cgemm_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cgemm_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -6608,7 +6617,7 @@ pub unsafe fn cgemmtr_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cgemmtr_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -6674,7 +6683,7 @@ pub unsafe fn csymm_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn csymm_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -6737,7 +6746,7 @@ pub unsafe fn chemm_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn chemm_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -6796,7 +6805,7 @@ pub unsafe fn csyrk_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn csyrk_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -6851,7 +6860,7 @@ pub unsafe fn cherk_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cherk_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -6910,7 +6919,7 @@ pub unsafe fn csyr2k_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn csyr2k_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -6973,7 +6982,7 @@ pub unsafe fn cher2k_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cher2k_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -7034,7 +7043,7 @@ pub unsafe fn ctrmm_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn ctrmm_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -7092,7 +7101,7 @@ pub unsafe fn ctrsm_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn ctrsm_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -7156,7 +7165,7 @@ pub unsafe fn zgemm_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zgemm_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -7224,7 +7233,7 @@ pub unsafe fn zgemmtr_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zgemmtr_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -7290,7 +7299,7 @@ pub unsafe fn zsymm_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zsymm_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -7353,7 +7362,7 @@ pub unsafe fn zhemm_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zhemm_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -7412,7 +7421,7 @@ pub unsafe fn zsyrk_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zsyrk_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -7467,7 +7476,7 @@ pub unsafe fn zherk_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zherk_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -7526,7 +7535,7 @@ pub unsafe fn zsyr2k_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zsyr2k_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -7589,7 +7598,7 @@ pub unsafe fn zher2k_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zher2k_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -7650,7 +7659,7 @@ pub unsafe fn ztrmm_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn ztrmm_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -7708,7 +7717,7 @@ pub unsafe fn ztrsm_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn ztrsm_(
                 arg1: *mut c_char,
                 arg2: *mut c_char,
@@ -7754,7 +7763,7 @@ pub unsafe fn sdot_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn sdot_(
                 arg1: *const blas_int,
                 arg2: *const f32,
@@ -7796,7 +7805,7 @@ pub unsafe fn sdsdot_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn sdsdot_(
                 arg1: *const blas_int,
                 arg2: *const f32,
@@ -7829,7 +7838,7 @@ pub unsafe fn snrm2_(arg1: *const blas_int, arg2: *const f32, arg3: *const blas_
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn snrm2_(arg1: *const blas_int, arg2: *const f32, arg3: *const blas_int) -> f32;
         }
         unsafe { snrm2_(arg1, arg2, arg3) }
@@ -7855,7 +7864,7 @@ pub unsafe fn sasum_(arg1: *const blas_int, arg2: *const f32, arg3: *const blas_
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn sasum_(arg1: *const blas_int, arg2: *const f32, arg3: *const blas_int) -> f32;
         }
         unsafe { sasum_(arg1, arg2, arg3) }
@@ -7881,7 +7890,7 @@ pub unsafe fn isamax_(arg1: *const blas_int, arg2: *const f32, arg3: *const blas
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn isamax_(
                 arg1: *const blas_int,
                 arg2: *const f32,
@@ -7919,7 +7928,7 @@ pub unsafe fn dsdot_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dsdot_(
                 arg1: *const blas_int,
                 arg2: *const f32,
@@ -7959,7 +7968,7 @@ pub unsafe fn ddot_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn ddot_(
                 arg1: *const blas_int,
                 arg2: *const f64,
@@ -7991,7 +8000,7 @@ pub unsafe fn dnrm2_(arg1: *const blas_int, arg2: *const f64, arg3: *const blas_
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dnrm2_(arg1: *const blas_int, arg2: *const f64, arg3: *const blas_int) -> f64;
         }
         unsafe { dnrm2_(arg1, arg2, arg3) }
@@ -8017,7 +8026,7 @@ pub unsafe fn dasum_(arg1: *const blas_int, arg2: *const f64, arg3: *const blas_
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dasum_(arg1: *const blas_int, arg2: *const f64, arg3: *const blas_int) -> f64;
         }
         unsafe { dasum_(arg1, arg2, arg3) }
@@ -8043,7 +8052,7 @@ pub unsafe fn idamax_(arg1: *const blas_int, arg2: *const f64, arg3: *const blas
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn idamax_(
                 arg1: *const blas_int,
                 arg2: *const f64,
@@ -8081,7 +8090,7 @@ pub unsafe fn cdotc_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cdotc_(
                 arg1: *const blas_int,
                 arg2: *const c_void,
@@ -8121,7 +8130,7 @@ pub unsafe fn cdotu_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn cdotu_(
                 arg1: *const blas_int,
                 arg2: *const c_void,
@@ -8157,7 +8166,7 @@ pub unsafe fn icamax_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn icamax_(
                 arg1: *const blas_int,
                 arg2: *const c_void,
@@ -8187,7 +8196,7 @@ pub unsafe fn scnrm2_(arg1: *const blas_int, arg2: *const c_void, arg3: *const b
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn scnrm2_(
                 arg1: *const blas_int,
                 arg2: *const c_void,
@@ -8217,7 +8226,7 @@ pub unsafe fn scasum_(arg1: *const blas_int, arg2: *const c_void, arg3: *const b
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn scasum_(
                 arg1: *const blas_int,
                 arg2: *const c_void,
@@ -8243,7 +8252,7 @@ pub unsafe fn scabs1_(arg1: *const c_void) -> f32 {
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn scabs1_(arg1: *const c_void) -> f32;
         }
         unsafe { scabs1_(arg1) }
@@ -8277,7 +8286,7 @@ pub unsafe fn zdotc_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zdotc_(
                 arg1: *const blas_int,
                 arg2: *const c_void,
@@ -8317,7 +8326,7 @@ pub unsafe fn zdotu_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn zdotu_(
                 arg1: *const blas_int,
                 arg2: *const c_void,
@@ -8349,7 +8358,7 @@ pub unsafe fn dznrm2_(arg1: *const blas_int, arg2: *const c_void, arg3: *const b
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dznrm2_(
                 arg1: *const blas_int,
                 arg2: *const c_void,
@@ -8379,7 +8388,7 @@ pub unsafe fn dzasum_(arg1: *const blas_int, arg2: *const c_void, arg3: *const b
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dzasum_(
                 arg1: *const blas_int,
                 arg2: *const c_void,
@@ -8413,7 +8422,7 @@ pub unsafe fn izamax_(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn izamax_(
                 arg1: *const blas_int,
                 arg2: *const c_void,
@@ -8439,7 +8448,7 @@ pub unsafe fn dcabs1_(arg1: *const c_void) -> f64 {
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn dcabs1_(arg1: *const c_void) -> f64;
         }
         unsafe { dcabs1_(arg1) }

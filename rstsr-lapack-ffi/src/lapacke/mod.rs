@@ -86,7 +86,8 @@ mod __loader {
                 panic_no_lib_found(&candidates, &err_msg);
             }
             if !probe_loaded(&libs) {
-                panic_condition_not_met();
+                let found = libs.iter().map(|(_, path)| path.as_str()).collect::<Vec<_>>();
+                panic_condition_not_met(&found);
             }
             libs
         })
@@ -128,7 +129,16 @@ mod __loader {
 
     fn panic_missing_symbol(name: &str) -> ! {
         panic!(
-            "Missing symbol `{name}` in {LIB_NAME_SHOW} (`{LIB_NAME_LINK}`), module `{MOD_NAME}`. Loaded: {:?}",
+            r#"
+This happens in module `{MOD_NAME}`.
+Missing symbol `{name}` in {LIB_NAME_SHOW} (`{LIB_NAME_LINK}`).
+Loaded libraries: {:?}
+
+Please check
+- if the {LIB_NAME_SHOW} library in use provides this symbol (symbols differ between versions and distributions).
+- if `RSTSR_DYLOAD_{LIB_NAME}` or `RSTSR_DYLOAD` points to the intended library; the first library defining a symbol wins.
+- if dynamic-loading is not desired, please disable the `dynamic-loading` feature in your `Cargo.toml` (by something like --no-default-features).
+"#,
             loaded_library_paths()
         )
     }
@@ -154,7 +164,7 @@ Error message(s):
         )
     }
 
-    fn panic_condition_not_met() -> ! {
+    fn panic_condition_not_met(found: &[&str]) -> ! {
         panic!(
             r#"
 This happens in module `{MOD_NAME}`.
@@ -166,8 +176,7 @@ Please check
 - if dynamic-loading is not desired, please disable the `dynamic-loading` feature in your `Cargo.toml` (by something like --no-default-features).
 - if you want to provide custom {LIB_NAME_SHOW} library, use environment variable `RSTSR_DYLOAD_{LIB_NAME}` or `RSTSR_DYLOAD` to specify the path to the library.
 - sequence of libraries matters: `RSTSR_DYLOAD_{LIB_NAME}` will be tried first, then `RSTSR_DYLOAD`, then system dynamic library search paths.
-"#,
-            found = loaded_library_paths()
+"#
         )
     }
 }
@@ -190,22 +199,28 @@ pub const LAPACK_COL_MAJOR: c_int = 102;
 pub const LAPACK_WORK_MEMORY_ERROR: lapack_int = -1010;
 pub const LAPACK_TRANSPOSE_MEMORY_ERROR: lapack_int = -1011;
 
-pub type LAPACK_S_SELECT2 = Option<extern "C" fn(arg1: *const f32, arg2: *const f32) -> lapack_int>;
-pub type LAPACK_S_SELECT3 =
-    Option<extern "C" fn(arg1: *const f32, arg2: *const f32, arg3: *const f32) -> lapack_int>;
-pub type LAPACK_D_SELECT2 = Option<extern "C" fn(arg1: *const f64, arg2: *const f64) -> lapack_int>;
-pub type LAPACK_D_SELECT3 =
-    Option<extern "C" fn(arg1: *const f64, arg2: *const f64, arg3: *const f64) -> lapack_int>;
-pub type LAPACK_C_SELECT1 = Option<extern "C" fn(arg1: *const __BindgenComplex<f32>) -> lapack_int>;
+pub type LAPACK_S_SELECT2 =
+    Option<unsafe extern "C" fn(arg1: *const f32, arg2: *const f32) -> lapack_int>;
+pub type LAPACK_S_SELECT3 = Option<
+    unsafe extern "C" fn(arg1: *const f32, arg2: *const f32, arg3: *const f32) -> lapack_int,
+>;
+pub type LAPACK_D_SELECT2 =
+    Option<unsafe extern "C" fn(arg1: *const f64, arg2: *const f64) -> lapack_int>;
+pub type LAPACK_D_SELECT3 = Option<
+    unsafe extern "C" fn(arg1: *const f64, arg2: *const f64, arg3: *const f64) -> lapack_int,
+>;
+pub type LAPACK_C_SELECT1 =
+    Option<unsafe extern "C" fn(arg1: *const __BindgenComplex<f32>) -> lapack_int>;
 pub type LAPACK_C_SELECT2 = Option<
-    extern "C" fn(
+    unsafe extern "C" fn(
         arg1: *const __BindgenComplex<f32>,
         arg2: *const __BindgenComplex<f32>,
     ) -> lapack_int,
 >;
-pub type LAPACK_Z_SELECT1 = Option<extern "C" fn(arg1: *const __BindgenComplex<f64>) -> lapack_int>;
+pub type LAPACK_Z_SELECT1 =
+    Option<unsafe extern "C" fn(arg1: *const __BindgenComplex<f64>) -> lapack_int>;
 pub type LAPACK_Z_SELECT2 = Option<
-    extern "C" fn(
+    unsafe extern "C" fn(
         arg1: *const __BindgenComplex<f64>,
         arg2: *const __BindgenComplex<f64>,
     ) -> lapack_int,
@@ -226,7 +241,7 @@ pub unsafe fn lapack_make_complex_float(re: f32, im: f32) -> __BindgenComplex<f3
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn lapack_make_complex_float(re: f32, im: f32) -> __BindgenComplex<f32>;
         }
         unsafe { lapack_make_complex_float(re, im) }
@@ -248,7 +263,7 @@ pub unsafe fn lapack_make_complex_double(re: f64, im: f64) -> __BindgenComplex<f
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn lapack_make_complex_double(re: f64, im: f64) -> __BindgenComplex<f64>;
         }
         unsafe { lapack_make_complex_double(re, im) }
@@ -296,7 +311,7 @@ pub unsafe fn LAPACKE_sbdsdc(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sbdsdc(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -357,7 +372,7 @@ pub unsafe fn LAPACKE_dbdsdc(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dbdsdc(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -422,7 +437,7 @@ pub unsafe fn LAPACKE_sbdsqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sbdsqr(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -491,7 +506,7 @@ pub unsafe fn LAPACKE_dbdsqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dbdsqr(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -560,7 +575,7 @@ pub unsafe fn LAPACKE_cbdsqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cbdsqr(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -629,7 +644,7 @@ pub unsafe fn LAPACKE_zbdsqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zbdsqr(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -704,7 +719,7 @@ pub unsafe fn LAPACKE_sbdsvdx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sbdsvdx(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -798,7 +813,7 @@ pub unsafe fn LAPACKE_dbdsvdx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dbdsvdx(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -868,7 +883,7 @@ pub unsafe fn LAPACKE_sdisna(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sdisna(
                 job: c_char,
                 m: lapack_int,
@@ -908,7 +923,7 @@ pub unsafe fn LAPACKE_ddisna(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ddisna(
                 job: c_char,
                 m: lapack_int,
@@ -974,7 +989,7 @@ pub unsafe fn LAPACKE_sgbbrd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgbbrd(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -1072,7 +1087,7 @@ pub unsafe fn LAPACKE_dgbbrd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgbbrd(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -1170,7 +1185,7 @@ pub unsafe fn LAPACKE_cgbbrd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgbbrd(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -1268,7 +1283,7 @@ pub unsafe fn LAPACKE_zgbbrd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgbbrd(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -1350,7 +1365,7 @@ pub unsafe fn LAPACKE_sgbcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgbcon(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -1405,7 +1420,7 @@ pub unsafe fn LAPACKE_dgbcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgbcon(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -1460,7 +1475,7 @@ pub unsafe fn LAPACKE_cgbcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgbcon(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -1515,7 +1530,7 @@ pub unsafe fn LAPACKE_zgbcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgbcon(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -1574,7 +1589,7 @@ pub unsafe fn LAPACKE_sgbequ(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgbequ(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -1635,7 +1650,7 @@ pub unsafe fn LAPACKE_dgbequ(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgbequ(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -1696,7 +1711,7 @@ pub unsafe fn LAPACKE_cgbequ(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgbequ(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -1757,7 +1772,7 @@ pub unsafe fn LAPACKE_zgbequ(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgbequ(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -1818,7 +1833,7 @@ pub unsafe fn LAPACKE_sgbequb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgbequb(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -1881,7 +1896,7 @@ pub unsafe fn LAPACKE_dgbequb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgbequb(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -1944,7 +1959,7 @@ pub unsafe fn LAPACKE_cgbequb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgbequb(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -2007,7 +2022,7 @@ pub unsafe fn LAPACKE_zgbequb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgbequb(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -2100,7 +2115,7 @@ pub unsafe fn LAPACKE_sgbrfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgbrfs(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -2216,7 +2231,7 @@ pub unsafe fn LAPACKE_dgbrfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgbrfs(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -2332,7 +2347,7 @@ pub unsafe fn LAPACKE_cgbrfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgbrfs(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -2448,7 +2463,7 @@ pub unsafe fn LAPACKE_zgbrfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgbrfs(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -2588,7 +2603,7 @@ pub unsafe fn LAPACKE_sgbrfsx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgbrfsx(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -2744,7 +2759,7 @@ pub unsafe fn LAPACKE_dgbrfsx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgbrfsx(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -2900,7 +2915,7 @@ pub unsafe fn LAPACKE_cgbrfsx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgbrfsx(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -3056,7 +3071,7 @@ pub unsafe fn LAPACKE_zgbrfsx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgbrfsx(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -3154,7 +3169,7 @@ pub unsafe fn LAPACKE_sgbsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgbsv(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -3209,7 +3224,7 @@ pub unsafe fn LAPACKE_dgbsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgbsv(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -3264,7 +3279,7 @@ pub unsafe fn LAPACKE_cgbsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgbsv(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -3319,7 +3334,7 @@ pub unsafe fn LAPACKE_zgbsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgbsv(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -3426,7 +3441,7 @@ pub unsafe fn LAPACKE_sgbsvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgbsvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -3572,7 +3587,7 @@ pub unsafe fn LAPACKE_dgbsvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgbsvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -3718,7 +3733,7 @@ pub unsafe fn LAPACKE_cgbsvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgbsvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -3864,7 +3879,7 @@ pub unsafe fn LAPACKE_zgbsvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgbsvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -4022,7 +4037,7 @@ pub unsafe fn LAPACKE_sgbsvxx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgbsvxx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -4188,7 +4203,7 @@ pub unsafe fn LAPACKE_dgbsvxx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgbsvxx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -4354,7 +4369,7 @@ pub unsafe fn LAPACKE_cgbsvxx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgbsvxx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -4520,7 +4535,7 @@ pub unsafe fn LAPACKE_zgbsvxx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgbsvxx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -4618,7 +4633,7 @@ pub unsafe fn LAPACKE_sgbtrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgbtrf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -4667,7 +4682,7 @@ pub unsafe fn LAPACKE_dgbtrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgbtrf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -4716,7 +4731,7 @@ pub unsafe fn LAPACKE_cgbtrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgbtrf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -4765,7 +4780,7 @@ pub unsafe fn LAPACKE_zgbtrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgbtrf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -4820,7 +4835,7 @@ pub unsafe fn LAPACKE_sgbtrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgbtrs(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -4878,7 +4893,7 @@ pub unsafe fn LAPACKE_dgbtrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgbtrs(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -4936,7 +4951,7 @@ pub unsafe fn LAPACKE_cgbtrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgbtrs(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -4994,7 +5009,7 @@ pub unsafe fn LAPACKE_zgbtrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgbtrs(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -5050,7 +5065,7 @@ pub unsafe fn LAPACKE_sgebak(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgebak(
                 matrix_layout: c_int,
                 job: c_char,
@@ -5105,7 +5120,7 @@ pub unsafe fn LAPACKE_dgebak(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgebak(
                 matrix_layout: c_int,
                 job: c_char,
@@ -5160,7 +5175,7 @@ pub unsafe fn LAPACKE_cgebak(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgebak(
                 matrix_layout: c_int,
                 job: c_char,
@@ -5215,7 +5230,7 @@ pub unsafe fn LAPACKE_zgebak(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgebak(
                 matrix_layout: c_int,
                 job: c_char,
@@ -5266,7 +5281,7 @@ pub unsafe fn LAPACKE_sgebal(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgebal(
                 matrix_layout: c_int,
                 job: c_char,
@@ -5315,7 +5330,7 @@ pub unsafe fn LAPACKE_dgebal(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgebal(
                 matrix_layout: c_int,
                 job: c_char,
@@ -5364,7 +5379,7 @@ pub unsafe fn LAPACKE_cgebal(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgebal(
                 matrix_layout: c_int,
                 job: c_char,
@@ -5413,7 +5428,7 @@ pub unsafe fn LAPACKE_zgebal(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgebal(
                 matrix_layout: c_int,
                 job: c_char,
@@ -5464,7 +5479,7 @@ pub unsafe fn LAPACKE_sgebrd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgebrd(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -5516,7 +5531,7 @@ pub unsafe fn LAPACKE_dgebrd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgebrd(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -5568,7 +5583,7 @@ pub unsafe fn LAPACKE_cgebrd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgebrd(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -5620,7 +5635,7 @@ pub unsafe fn LAPACKE_zgebrd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgebrd(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -5668,7 +5683,7 @@ pub unsafe fn LAPACKE_sgecon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgecon(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -5714,7 +5729,7 @@ pub unsafe fn LAPACKE_dgecon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgecon(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -5760,7 +5775,7 @@ pub unsafe fn LAPACKE_cgecon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgecon(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -5806,7 +5821,7 @@ pub unsafe fn LAPACKE_zgecon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgecon(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -5858,7 +5873,7 @@ pub unsafe fn LAPACKE_sgeequ(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeequ(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -5913,7 +5928,7 @@ pub unsafe fn LAPACKE_dgeequ(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeequ(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -5968,7 +5983,7 @@ pub unsafe fn LAPACKE_cgeequ(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeequ(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -6023,7 +6038,7 @@ pub unsafe fn LAPACKE_zgeequ(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeequ(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -6078,7 +6093,7 @@ pub unsafe fn LAPACKE_sgeequb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeequb(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -6133,7 +6148,7 @@ pub unsafe fn LAPACKE_dgeequb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeequb(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -6188,7 +6203,7 @@ pub unsafe fn LAPACKE_cgeequb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeequb(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -6243,7 +6258,7 @@ pub unsafe fn LAPACKE_zgeequb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeequb(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -6302,7 +6317,7 @@ pub unsafe fn LAPACKE_sgees(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgees(
                 matrix_layout: c_int,
                 jobvs: c_char,
@@ -6365,7 +6380,7 @@ pub unsafe fn LAPACKE_dgees(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgees(
                 matrix_layout: c_int,
                 jobvs: c_char,
@@ -6426,7 +6441,7 @@ pub unsafe fn LAPACKE_cgees(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgees(
                 matrix_layout: c_int,
                 jobvs: c_char,
@@ -6484,7 +6499,7 @@ pub unsafe fn LAPACKE_zgees(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgees(
                 matrix_layout: c_int,
                 jobvs: c_char,
@@ -6568,7 +6583,7 @@ pub unsafe fn LAPACKE_sgeesx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeesx(
                 matrix_layout: c_int,
                 jobvs: c_char,
@@ -6674,7 +6689,7 @@ pub unsafe fn LAPACKE_dgeesx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeesx(
                 matrix_layout: c_int,
                 jobvs: c_char,
@@ -6777,7 +6792,7 @@ pub unsafe fn LAPACKE_cgeesx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeesx(
                 matrix_layout: c_int,
                 jobvs: c_char,
@@ -6878,7 +6893,7 @@ pub unsafe fn LAPACKE_zgeesx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeesx(
                 matrix_layout: c_int,
                 jobvs: c_char,
@@ -6958,7 +6973,7 @@ pub unsafe fn LAPACKE_sgeev(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeev(
                 matrix_layout: c_int,
                 jobvl: c_char,
@@ -7019,7 +7034,7 @@ pub unsafe fn LAPACKE_dgeev(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeev(
                 matrix_layout: c_int,
                 jobvl: c_char,
@@ -7078,7 +7093,7 @@ pub unsafe fn LAPACKE_cgeev(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeev(
                 matrix_layout: c_int,
                 jobvl: c_char,
@@ -7136,7 +7151,7 @@ pub unsafe fn LAPACKE_zgeev(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeev(
                 matrix_layout: c_int,
                 jobvl: c_char,
@@ -7235,7 +7250,7 @@ pub unsafe fn LAPACKE_sgeevx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeevx(
                 matrix_layout: c_int,
                 balanc: c_char,
@@ -7366,7 +7381,7 @@ pub unsafe fn LAPACKE_dgeevx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeevx(
                 matrix_layout: c_int,
                 balanc: c_char,
@@ -7494,7 +7509,7 @@ pub unsafe fn LAPACKE_cgeevx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeevx(
                 matrix_layout: c_int,
                 balanc: c_char,
@@ -7620,7 +7635,7 @@ pub unsafe fn LAPACKE_zgeevx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeevx(
                 matrix_layout: c_int,
                 balanc: c_char,
@@ -7700,7 +7715,7 @@ pub unsafe fn LAPACKE_sgehrd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgehrd(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -7746,7 +7761,7 @@ pub unsafe fn LAPACKE_dgehrd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgehrd(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -7792,7 +7807,7 @@ pub unsafe fn LAPACKE_cgehrd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgehrd(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -7838,7 +7853,7 @@ pub unsafe fn LAPACKE_zgehrd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgehrd(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -7927,7 +7942,7 @@ pub unsafe fn LAPACKE_sgejsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgejsv(
                 matrix_layout: c_int,
                 joba: c_char,
@@ -8048,7 +8063,7 @@ pub unsafe fn LAPACKE_dgejsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgejsv(
                 matrix_layout: c_int,
                 joba: c_char,
@@ -8169,7 +8184,7 @@ pub unsafe fn LAPACKE_cgejsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgejsv(
                 matrix_layout: c_int,
                 joba: c_char,
@@ -8290,7 +8305,7 @@ pub unsafe fn LAPACKE_zgejsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgejsv(
                 matrix_layout: c_int,
                 joba: c_char,
@@ -8366,7 +8381,7 @@ pub unsafe fn LAPACKE_sgelq2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgelq2(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -8409,7 +8424,7 @@ pub unsafe fn LAPACKE_dgelq2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgelq2(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -8452,7 +8467,7 @@ pub unsafe fn LAPACKE_cgelq2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgelq2(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -8495,7 +8510,7 @@ pub unsafe fn LAPACKE_zgelq2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgelq2(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -8538,7 +8553,7 @@ pub unsafe fn LAPACKE_sgelqf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgelqf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -8581,7 +8596,7 @@ pub unsafe fn LAPACKE_dgelqf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgelqf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -8624,7 +8639,7 @@ pub unsafe fn LAPACKE_cgelqf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgelqf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -8667,7 +8682,7 @@ pub unsafe fn LAPACKE_zgelqf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgelqf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -8716,7 +8731,7 @@ pub unsafe fn LAPACKE_sgels(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgels(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -8768,7 +8783,7 @@ pub unsafe fn LAPACKE_dgels(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgels(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -8820,7 +8835,7 @@ pub unsafe fn LAPACKE_cgels(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgels(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -8872,7 +8887,7 @@ pub unsafe fn LAPACKE_zgels(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgels(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -8928,7 +8943,7 @@ pub unsafe fn LAPACKE_sgelsd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgelsd(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -8986,7 +9001,7 @@ pub unsafe fn LAPACKE_dgelsd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgelsd(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -9044,7 +9059,7 @@ pub unsafe fn LAPACKE_cgelsd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgelsd(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -9102,7 +9117,7 @@ pub unsafe fn LAPACKE_zgelsd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgelsd(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -9160,7 +9175,7 @@ pub unsafe fn LAPACKE_sgelss(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgelss(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -9218,7 +9233,7 @@ pub unsafe fn LAPACKE_dgelss(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgelss(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -9276,7 +9291,7 @@ pub unsafe fn LAPACKE_cgelss(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgelss(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -9334,7 +9349,7 @@ pub unsafe fn LAPACKE_zgelss(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgelss(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -9392,7 +9407,7 @@ pub unsafe fn LAPACKE_sgelsy(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgelsy(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -9450,7 +9465,7 @@ pub unsafe fn LAPACKE_dgelsy(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgelsy(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -9508,7 +9523,7 @@ pub unsafe fn LAPACKE_cgelsy(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgelsy(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -9566,7 +9581,7 @@ pub unsafe fn LAPACKE_zgelsy(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgelsy(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -9614,7 +9629,7 @@ pub unsafe fn LAPACKE_sgeqlf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeqlf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -9657,7 +9672,7 @@ pub unsafe fn LAPACKE_dgeqlf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeqlf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -9700,7 +9715,7 @@ pub unsafe fn LAPACKE_cgeqlf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeqlf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -9743,7 +9758,7 @@ pub unsafe fn LAPACKE_zgeqlf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeqlf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -9788,7 +9803,7 @@ pub unsafe fn LAPACKE_sgeqp3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeqp3(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -9834,7 +9849,7 @@ pub unsafe fn LAPACKE_dgeqp3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeqp3(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -9880,7 +9895,7 @@ pub unsafe fn LAPACKE_cgeqp3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeqp3(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -9926,7 +9941,7 @@ pub unsafe fn LAPACKE_zgeqp3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeqp3(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -9972,7 +9987,7 @@ pub unsafe fn LAPACKE_sgeqpf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeqpf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -10018,7 +10033,7 @@ pub unsafe fn LAPACKE_dgeqpf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeqpf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -10064,7 +10079,7 @@ pub unsafe fn LAPACKE_cgeqpf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeqpf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -10110,7 +10125,7 @@ pub unsafe fn LAPACKE_zgeqpf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeqpf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -10154,7 +10169,7 @@ pub unsafe fn LAPACKE_sgeqr2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeqr2(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -10197,7 +10212,7 @@ pub unsafe fn LAPACKE_dgeqr2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeqr2(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -10240,7 +10255,7 @@ pub unsafe fn LAPACKE_cgeqr2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeqr2(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -10283,7 +10298,7 @@ pub unsafe fn LAPACKE_zgeqr2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeqr2(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -10326,7 +10341,7 @@ pub unsafe fn LAPACKE_sgeqrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeqrf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -10369,7 +10384,7 @@ pub unsafe fn LAPACKE_dgeqrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeqrf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -10412,7 +10427,7 @@ pub unsafe fn LAPACKE_cgeqrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeqrf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -10455,7 +10470,7 @@ pub unsafe fn LAPACKE_zgeqrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeqrf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -10498,7 +10513,7 @@ pub unsafe fn LAPACKE_sgeqrfp(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeqrfp(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -10541,7 +10556,7 @@ pub unsafe fn LAPACKE_dgeqrfp(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeqrfp(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -10584,7 +10599,7 @@ pub unsafe fn LAPACKE_cgeqrfp(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeqrfp(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -10627,7 +10642,7 @@ pub unsafe fn LAPACKE_zgeqrfp(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeqrfp(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -10690,7 +10705,7 @@ pub unsafe fn LAPACKE_sgerfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgerfs(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -10780,7 +10795,7 @@ pub unsafe fn LAPACKE_dgerfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgerfs(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -10870,7 +10885,7 @@ pub unsafe fn LAPACKE_cgerfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgerfs(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -10960,7 +10975,7 @@ pub unsafe fn LAPACKE_zgerfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgerfs(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -11090,7 +11105,7 @@ pub unsafe fn LAPACKE_sgerfsx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgerfsx(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -11236,7 +11251,7 @@ pub unsafe fn LAPACKE_dgerfsx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgerfsx(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -11382,7 +11397,7 @@ pub unsafe fn LAPACKE_cgerfsx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgerfsx(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -11528,7 +11543,7 @@ pub unsafe fn LAPACKE_zgerfsx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgerfsx(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -11614,7 +11629,7 @@ pub unsafe fn LAPACKE_sgerqf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgerqf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -11657,7 +11672,7 @@ pub unsafe fn LAPACKE_dgerqf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgerqf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -11700,7 +11715,7 @@ pub unsafe fn LAPACKE_cgerqf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgerqf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -11743,7 +11758,7 @@ pub unsafe fn LAPACKE_zgerqf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgerqf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -11796,7 +11811,7 @@ pub unsafe fn LAPACKE_sgesdd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgesdd(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -11854,7 +11869,7 @@ pub unsafe fn LAPACKE_dgesdd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgesdd(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -11912,7 +11927,7 @@ pub unsafe fn LAPACKE_cgesdd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgesdd(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -11970,7 +11985,7 @@ pub unsafe fn LAPACKE_zgesdd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgesdd(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -12022,7 +12037,7 @@ pub unsafe fn LAPACKE_sgesv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgesv(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -12071,7 +12086,7 @@ pub unsafe fn LAPACKE_dgesv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgesv(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -12120,7 +12135,7 @@ pub unsafe fn LAPACKE_cgesv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgesv(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -12169,7 +12184,7 @@ pub unsafe fn LAPACKE_zgesv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgesv(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -12224,7 +12239,7 @@ pub unsafe fn LAPACKE_dsgesv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsgesv(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -12282,7 +12297,7 @@ pub unsafe fn LAPACKE_zcgesv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zcgesv(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -12344,7 +12359,7 @@ pub unsafe fn LAPACKE_sgesvd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgesvd(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -12410,7 +12425,7 @@ pub unsafe fn LAPACKE_dgesvd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgesvd(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -12476,7 +12491,7 @@ pub unsafe fn LAPACKE_cgesvd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgesvd(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -12542,7 +12557,7 @@ pub unsafe fn LAPACKE_zgesvd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgesvd(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -12642,7 +12657,7 @@ pub unsafe fn LAPACKE_sgesvdx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgesvdx(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -12768,7 +12783,7 @@ pub unsafe fn LAPACKE_dgesvdx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgesvdx(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -12894,7 +12909,7 @@ pub unsafe fn LAPACKE_cgesvdx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgesvdx(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -13020,7 +13035,7 @@ pub unsafe fn LAPACKE_zgesvdx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgesvdx(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -13137,7 +13152,7 @@ pub unsafe fn LAPACKE_sgesvdq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgesvdq(
                 matrix_layout: c_int,
                 joba: c_char,
@@ -13248,7 +13263,7 @@ pub unsafe fn LAPACKE_dgesvdq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgesvdq(
                 matrix_layout: c_int,
                 joba: c_char,
@@ -13359,7 +13374,7 @@ pub unsafe fn LAPACKE_cgesvdq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgesvdq(
                 matrix_layout: c_int,
                 joba: c_char,
@@ -13470,7 +13485,7 @@ pub unsafe fn LAPACKE_zgesvdq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgesvdq(
                 matrix_layout: c_int,
                 joba: c_char,
@@ -13556,7 +13571,7 @@ pub unsafe fn LAPACKE_sgesvj(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgesvj(
                 matrix_layout: c_int,
                 joba: c_char,
@@ -13622,7 +13637,7 @@ pub unsafe fn LAPACKE_dgesvj(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgesvj(
                 matrix_layout: c_int,
                 joba: c_char,
@@ -13688,7 +13703,7 @@ pub unsafe fn LAPACKE_cgesvj(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgesvj(
                 matrix_layout: c_int,
                 joba: c_char,
@@ -13754,7 +13769,7 @@ pub unsafe fn LAPACKE_zgesvj(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgesvj(
                 matrix_layout: c_int,
                 joba: c_char,
@@ -13860,7 +13875,7 @@ pub unsafe fn LAPACKE_sgesvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgesvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -13996,7 +14011,7 @@ pub unsafe fn LAPACKE_dgesvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgesvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -14132,7 +14147,7 @@ pub unsafe fn LAPACKE_cgesvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgesvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -14268,7 +14283,7 @@ pub unsafe fn LAPACKE_zgesvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgesvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -14416,7 +14431,7 @@ pub unsafe fn LAPACKE_sgesvxx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgesvxx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -14572,7 +14587,7 @@ pub unsafe fn LAPACKE_dgesvxx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgesvxx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -14728,7 +14743,7 @@ pub unsafe fn LAPACKE_cgesvxx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgesvxx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -14884,7 +14899,7 @@ pub unsafe fn LAPACKE_zgesvxx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgesvxx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -14974,7 +14989,7 @@ pub unsafe fn LAPACKE_sgetf2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgetf2(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -15017,7 +15032,7 @@ pub unsafe fn LAPACKE_dgetf2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgetf2(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -15060,7 +15075,7 @@ pub unsafe fn LAPACKE_cgetf2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgetf2(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -15103,7 +15118,7 @@ pub unsafe fn LAPACKE_zgetf2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgetf2(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -15146,7 +15161,7 @@ pub unsafe fn LAPACKE_sgetrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgetrf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -15189,7 +15204,7 @@ pub unsafe fn LAPACKE_dgetrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgetrf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -15232,7 +15247,7 @@ pub unsafe fn LAPACKE_cgetrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgetrf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -15275,7 +15290,7 @@ pub unsafe fn LAPACKE_zgetrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgetrf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -15318,7 +15333,7 @@ pub unsafe fn LAPACKE_sgetrf2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgetrf2(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -15361,7 +15376,7 @@ pub unsafe fn LAPACKE_dgetrf2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgetrf2(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -15404,7 +15419,7 @@ pub unsafe fn LAPACKE_cgetrf2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgetrf2(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -15447,7 +15462,7 @@ pub unsafe fn LAPACKE_zgetrf2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgetrf2(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -15488,7 +15503,7 @@ pub unsafe fn LAPACKE_sgetri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgetri(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -15528,7 +15543,7 @@ pub unsafe fn LAPACKE_dgetri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgetri(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -15568,7 +15583,7 @@ pub unsafe fn LAPACKE_cgetri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgetri(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -15608,7 +15623,7 @@ pub unsafe fn LAPACKE_zgetri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgetri(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -15656,7 +15671,7 @@ pub unsafe fn LAPACKE_sgetrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgetrs(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -15708,7 +15723,7 @@ pub unsafe fn LAPACKE_dgetrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgetrs(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -15760,7 +15775,7 @@ pub unsafe fn LAPACKE_cgetrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgetrs(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -15812,7 +15827,7 @@ pub unsafe fn LAPACKE_zgetrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgetrs(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -15868,7 +15883,7 @@ pub unsafe fn LAPACKE_sggbak(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sggbak(
                 matrix_layout: c_int,
                 job: c_char,
@@ -15926,7 +15941,7 @@ pub unsafe fn LAPACKE_dggbak(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dggbak(
                 matrix_layout: c_int,
                 job: c_char,
@@ -15984,7 +15999,7 @@ pub unsafe fn LAPACKE_cggbak(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cggbak(
                 matrix_layout: c_int,
                 job: c_char,
@@ -16042,7 +16057,7 @@ pub unsafe fn LAPACKE_zggbak(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zggbak(
                 matrix_layout: c_int,
                 job: c_char,
@@ -16100,7 +16115,7 @@ pub unsafe fn LAPACKE_sggbal(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sggbal(
                 matrix_layout: c_int,
                 job: c_char,
@@ -16158,7 +16173,7 @@ pub unsafe fn LAPACKE_dggbal(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dggbal(
                 matrix_layout: c_int,
                 job: c_char,
@@ -16216,7 +16231,7 @@ pub unsafe fn LAPACKE_cggbal(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cggbal(
                 matrix_layout: c_int,
                 job: c_char,
@@ -16274,7 +16289,7 @@ pub unsafe fn LAPACKE_zggbal(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zggbal(
                 matrix_layout: c_int,
                 job: c_char,
@@ -16367,7 +16382,7 @@ pub unsafe fn LAPACKE_sgges(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgges(
                 matrix_layout: c_int,
                 jobvsl: c_char,
@@ -16488,7 +16503,7 @@ pub unsafe fn LAPACKE_dgges(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgges(
                 matrix_layout: c_int,
                 jobvsl: c_char,
@@ -16606,7 +16621,7 @@ pub unsafe fn LAPACKE_cgges(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgges(
                 matrix_layout: c_int,
                 jobvsl: c_char,
@@ -16722,7 +16737,7 @@ pub unsafe fn LAPACKE_zgges(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgges(
                 matrix_layout: c_int,
                 jobvsl: c_char,
@@ -16841,7 +16856,7 @@ pub unsafe fn LAPACKE_sgges3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgges3(
                 matrix_layout: c_int,
                 jobvsl: c_char,
@@ -16962,7 +16977,7 @@ pub unsafe fn LAPACKE_dgges3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgges3(
                 matrix_layout: c_int,
                 jobvsl: c_char,
@@ -17080,7 +17095,7 @@ pub unsafe fn LAPACKE_cgges3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgges3(
                 matrix_layout: c_int,
                 jobvsl: c_char,
@@ -17196,7 +17211,7 @@ pub unsafe fn LAPACKE_zgges3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgges3(
                 matrix_layout: c_int,
                 jobvsl: c_char,
@@ -17324,7 +17339,7 @@ pub unsafe fn LAPACKE_sggesx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sggesx(
                 matrix_layout: c_int,
                 jobvsl: c_char,
@@ -17460,7 +17475,7 @@ pub unsafe fn LAPACKE_dggesx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dggesx(
                 matrix_layout: c_int,
                 jobvsl: c_char,
@@ -17593,7 +17608,7 @@ pub unsafe fn LAPACKE_cggesx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cggesx(
                 matrix_layout: c_int,
                 jobvsl: c_char,
@@ -17724,7 +17739,7 @@ pub unsafe fn LAPACKE_zggesx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zggesx(
                 matrix_layout: c_int,
                 jobvsl: c_char,
@@ -17840,7 +17855,7 @@ pub unsafe fn LAPACKE_sggev(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sggev(
                 matrix_layout: c_int,
                 jobvl: c_char,
@@ -17946,7 +17961,7 @@ pub unsafe fn LAPACKE_dggev(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dggev(
                 matrix_layout: c_int,
                 jobvl: c_char,
@@ -18034,7 +18049,7 @@ pub unsafe fn LAPACKE_cggev(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cggev(
                 matrix_layout: c_int,
                 jobvl: c_char,
@@ -18120,7 +18135,7 @@ pub unsafe fn LAPACKE_zggev(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zggev(
                 matrix_layout: c_int,
                 jobvl: c_char,
@@ -18224,7 +18239,7 @@ pub unsafe fn LAPACKE_sggev3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sggev3(
                 matrix_layout: c_int,
                 jobvl: c_char,
@@ -18330,7 +18345,7 @@ pub unsafe fn LAPACKE_dggev3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dggev3(
                 matrix_layout: c_int,
                 jobvl: c_char,
@@ -18418,7 +18433,7 @@ pub unsafe fn LAPACKE_cggev3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cggev3(
                 matrix_layout: c_int,
                 jobvl: c_char,
@@ -18504,7 +18519,7 @@ pub unsafe fn LAPACKE_zggev3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zggev3(
                 matrix_layout: c_int,
                 jobvl: c_char,
@@ -18638,7 +18653,7 @@ pub unsafe fn LAPACKE_sggevx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sggevx(
                 matrix_layout: c_int,
                 balanc: c_char,
@@ -18794,7 +18809,7 @@ pub unsafe fn LAPACKE_dggevx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dggevx(
                 matrix_layout: c_int,
                 balanc: c_char,
@@ -18947,7 +18962,7 @@ pub unsafe fn LAPACKE_cggevx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cggevx(
                 matrix_layout: c_int,
                 balanc: c_char,
@@ -19098,7 +19113,7 @@ pub unsafe fn LAPACKE_zggevx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zggevx(
                 matrix_layout: c_int,
                 balanc: c_char,
@@ -19196,7 +19211,7 @@ pub unsafe fn LAPACKE_sggglm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sggglm(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -19254,7 +19269,7 @@ pub unsafe fn LAPACKE_dggglm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dggglm(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -19312,7 +19327,7 @@ pub unsafe fn LAPACKE_cggglm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cggglm(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -19370,7 +19385,7 @@ pub unsafe fn LAPACKE_zggglm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zggglm(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -19434,7 +19449,7 @@ pub unsafe fn LAPACKE_sgghrd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgghrd(
                 matrix_layout: c_int,
                 compq: c_char,
@@ -19503,7 +19518,7 @@ pub unsafe fn LAPACKE_dgghrd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgghrd(
                 matrix_layout: c_int,
                 compq: c_char,
@@ -19572,7 +19587,7 @@ pub unsafe fn LAPACKE_cgghrd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgghrd(
                 matrix_layout: c_int,
                 compq: c_char,
@@ -19641,7 +19656,7 @@ pub unsafe fn LAPACKE_zgghrd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgghrd(
                 matrix_layout: c_int,
                 compq: c_char,
@@ -19710,7 +19725,7 @@ pub unsafe fn LAPACKE_sgghd3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgghd3(
                 matrix_layout: c_int,
                 compq: c_char,
@@ -19779,7 +19794,7 @@ pub unsafe fn LAPACKE_dgghd3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgghd3(
                 matrix_layout: c_int,
                 compq: c_char,
@@ -19848,7 +19863,7 @@ pub unsafe fn LAPACKE_cgghd3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgghd3(
                 matrix_layout: c_int,
                 compq: c_char,
@@ -19917,7 +19932,7 @@ pub unsafe fn LAPACKE_zgghd3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgghd3(
                 matrix_layout: c_int,
                 compq: c_char,
@@ -19980,7 +19995,7 @@ pub unsafe fn LAPACKE_sgglse(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgglse(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -20038,7 +20053,7 @@ pub unsafe fn LAPACKE_dgglse(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgglse(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -20096,7 +20111,7 @@ pub unsafe fn LAPACKE_cgglse(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgglse(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -20154,7 +20169,7 @@ pub unsafe fn LAPACKE_zgglse(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgglse(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -20210,7 +20225,7 @@ pub unsafe fn LAPACKE_sggqrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sggqrf(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -20265,7 +20280,7 @@ pub unsafe fn LAPACKE_dggqrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dggqrf(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -20320,7 +20335,7 @@ pub unsafe fn LAPACKE_cggqrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cggqrf(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -20375,7 +20390,7 @@ pub unsafe fn LAPACKE_zggqrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zggqrf(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -20430,7 +20445,7 @@ pub unsafe fn LAPACKE_sggrqf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sggrqf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -20485,7 +20500,7 @@ pub unsafe fn LAPACKE_dggrqf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dggrqf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -20540,7 +20555,7 @@ pub unsafe fn LAPACKE_cggrqf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cggrqf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -20595,7 +20610,7 @@ pub unsafe fn LAPACKE_zggrqf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zggrqf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -20699,7 +20714,7 @@ pub unsafe fn LAPACKE_sggsvd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sggsvd(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -20840,7 +20855,7 @@ pub unsafe fn LAPACKE_dggsvd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dggsvd(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -20981,7 +20996,7 @@ pub unsafe fn LAPACKE_cggsvd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cggsvd(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -21122,7 +21137,7 @@ pub unsafe fn LAPACKE_zggsvd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zggsvd(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -21263,7 +21278,7 @@ pub unsafe fn LAPACKE_sggsvd3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sggsvd3(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -21404,7 +21419,7 @@ pub unsafe fn LAPACKE_dggsvd3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dggsvd3(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -21545,7 +21560,7 @@ pub unsafe fn LAPACKE_cggsvd3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cggsvd3(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -21686,7 +21701,7 @@ pub unsafe fn LAPACKE_zggsvd3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zggsvd3(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -21824,7 +21839,7 @@ pub unsafe fn LAPACKE_sggsvp(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sggsvp(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -21960,7 +21975,7 @@ pub unsafe fn LAPACKE_dggsvp(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dggsvp(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -22096,7 +22111,7 @@ pub unsafe fn LAPACKE_cggsvp(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cggsvp(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -22232,7 +22247,7 @@ pub unsafe fn LAPACKE_zggsvp(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zggsvp(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -22368,7 +22383,7 @@ pub unsafe fn LAPACKE_sggsvp3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sggsvp3(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -22504,7 +22519,7 @@ pub unsafe fn LAPACKE_dggsvp3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dggsvp3(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -22640,7 +22655,7 @@ pub unsafe fn LAPACKE_cggsvp3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cggsvp3(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -22776,7 +22791,7 @@ pub unsafe fn LAPACKE_zggsvp3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zggsvp3(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -22864,7 +22879,7 @@ pub unsafe fn LAPACKE_sgtcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgtcon(
                 norm: c_char,
                 n: lapack_int,
@@ -22916,7 +22931,7 @@ pub unsafe fn LAPACKE_dgtcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgtcon(
                 norm: c_char,
                 n: lapack_int,
@@ -22968,7 +22983,7 @@ pub unsafe fn LAPACKE_cgtcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgtcon(
                 norm: c_char,
                 n: lapack_int,
@@ -23020,7 +23035,7 @@ pub unsafe fn LAPACKE_zgtcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgtcon(
                 norm: c_char,
                 n: lapack_int,
@@ -23111,7 +23126,7 @@ pub unsafe fn LAPACKE_sgtrfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgtrfs(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -23232,7 +23247,7 @@ pub unsafe fn LAPACKE_dgtrfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgtrfs(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -23353,7 +23368,7 @@ pub unsafe fn LAPACKE_cgtrfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgtrfs(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -23474,7 +23489,7 @@ pub unsafe fn LAPACKE_zgtrfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgtrfs(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -23554,7 +23569,7 @@ pub unsafe fn LAPACKE_sgtsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgtsv(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -23603,7 +23618,7 @@ pub unsafe fn LAPACKE_dgtsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgtsv(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -23652,7 +23667,7 @@ pub unsafe fn LAPACKE_cgtsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgtsv(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -23701,7 +23716,7 @@ pub unsafe fn LAPACKE_zgtsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgtsv(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -23797,7 +23812,7 @@ pub unsafe fn LAPACKE_sgtsvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgtsvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -23928,7 +23943,7 @@ pub unsafe fn LAPACKE_dgtsvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgtsvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -24059,7 +24074,7 @@ pub unsafe fn LAPACKE_cgtsvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgtsvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -24190,7 +24205,7 @@ pub unsafe fn LAPACKE_zgtsvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgtsvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -24270,7 +24285,7 @@ pub unsafe fn LAPACKE_sgttrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgttrf(
                 n: lapack_int,
                 dl: *mut f32,
@@ -24313,7 +24328,7 @@ pub unsafe fn LAPACKE_dgttrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgttrf(
                 n: lapack_int,
                 dl: *mut f64,
@@ -24356,7 +24371,7 @@ pub unsafe fn LAPACKE_cgttrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgttrf(
                 n: lapack_int,
                 dl: *mut __BindgenComplex<f32>,
@@ -24399,7 +24414,7 @@ pub unsafe fn LAPACKE_zgttrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgttrf(
                 n: lapack_int,
                 dl: *mut __BindgenComplex<f64>,
@@ -24452,7 +24467,7 @@ pub unsafe fn LAPACKE_sgttrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgttrs(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -24510,7 +24525,7 @@ pub unsafe fn LAPACKE_dgttrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgttrs(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -24568,7 +24583,7 @@ pub unsafe fn LAPACKE_cgttrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgttrs(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -24626,7 +24641,7 @@ pub unsafe fn LAPACKE_zgttrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgttrs(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -24682,7 +24697,7 @@ pub unsafe fn LAPACKE_chbev(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chbev(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -24737,7 +24752,7 @@ pub unsafe fn LAPACKE_zhbev(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhbev(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -24792,7 +24807,7 @@ pub unsafe fn LAPACKE_chbevd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chbevd(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -24847,7 +24862,7 @@ pub unsafe fn LAPACKE_zhbevd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhbevd(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -24945,7 +24960,7 @@ pub unsafe fn LAPACKE_chbevx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chbevx(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -25076,7 +25091,7 @@ pub unsafe fn LAPACKE_zhbevx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhbevx(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -25168,7 +25183,7 @@ pub unsafe fn LAPACKE_chbgst(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chbgst(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -25229,7 +25244,7 @@ pub unsafe fn LAPACKE_zhbgst(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhbgst(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -25292,7 +25307,7 @@ pub unsafe fn LAPACKE_chbgv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chbgv(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -25358,7 +25373,7 @@ pub unsafe fn LAPACKE_zhbgv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhbgv(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -25424,7 +25439,7 @@ pub unsafe fn LAPACKE_chbgvd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chbgvd(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -25490,7 +25505,7 @@ pub unsafe fn LAPACKE_zhbgvd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhbgvd(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -25602,7 +25617,7 @@ pub unsafe fn LAPACKE_chbgvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chbgvx(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -25748,7 +25763,7 @@ pub unsafe fn LAPACKE_zhbgvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhbgvx(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -25844,7 +25859,7 @@ pub unsafe fn LAPACKE_chbtrd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chbtrd(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -25902,7 +25917,7 @@ pub unsafe fn LAPACKE_zhbtrd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhbtrd(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -25954,7 +25969,7 @@ pub unsafe fn LAPACKE_checon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_checon(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -26003,7 +26018,7 @@ pub unsafe fn LAPACKE_zhecon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhecon(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -26052,7 +26067,7 @@ pub unsafe fn LAPACKE_cheequb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cheequb(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -26101,7 +26116,7 @@ pub unsafe fn LAPACKE_zheequb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zheequb(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -26148,7 +26163,7 @@ pub unsafe fn LAPACKE_cheev(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cheev(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -26194,7 +26209,7 @@ pub unsafe fn LAPACKE_zheev(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zheev(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -26240,7 +26255,7 @@ pub unsafe fn LAPACKE_cheevd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cheevd(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -26286,7 +26301,7 @@ pub unsafe fn LAPACKE_zheevd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zheevd(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -26372,7 +26387,7 @@ pub unsafe fn LAPACKE_cheevr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cheevr(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -26488,7 +26503,7 @@ pub unsafe fn LAPACKE_zheevr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zheevr(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -26604,7 +26619,7 @@ pub unsafe fn LAPACKE_cheevx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cheevx(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -26720,7 +26735,7 @@ pub unsafe fn LAPACKE_zheevx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zheevx(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -26798,7 +26813,7 @@ pub unsafe fn LAPACKE_chegst(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chegst(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -26847,7 +26862,7 @@ pub unsafe fn LAPACKE_zhegst(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhegst(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -26900,7 +26915,7 @@ pub unsafe fn LAPACKE_chegv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chegv(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -26955,7 +26970,7 @@ pub unsafe fn LAPACKE_zhegv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhegv(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -27010,7 +27025,7 @@ pub unsafe fn LAPACKE_chegvd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chegvd(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -27065,7 +27080,7 @@ pub unsafe fn LAPACKE_zhegvd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhegvd(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -27163,7 +27178,7 @@ pub unsafe fn LAPACKE_chegvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chegvx(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -27294,7 +27309,7 @@ pub unsafe fn LAPACKE_zhegvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhegvx(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -27394,7 +27409,7 @@ pub unsafe fn LAPACKE_cherfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cherfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -27484,7 +27499,7 @@ pub unsafe fn LAPACKE_zherfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zherfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -27611,7 +27626,7 @@ pub unsafe fn LAPACKE_cherfsx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cherfsx(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -27752,7 +27767,7 @@ pub unsafe fn LAPACKE_zherfsx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zherfsx(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -27842,7 +27857,7 @@ pub unsafe fn LAPACKE_chesv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chesv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -27894,7 +27909,7 @@ pub unsafe fn LAPACKE_zhesv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhesv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -27982,7 +27997,7 @@ pub unsafe fn LAPACKE_chesvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chesvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -28098,7 +28113,7 @@ pub unsafe fn LAPACKE_zhesvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhesvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -28235,7 +28250,7 @@ pub unsafe fn LAPACKE_chesvxx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chesvxx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -28386,7 +28401,7 @@ pub unsafe fn LAPACKE_zhesvxx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhesvxx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -28478,7 +28493,7 @@ pub unsafe fn LAPACKE_chetrd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetrd(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -28527,7 +28542,7 @@ pub unsafe fn LAPACKE_zhetrd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetrd(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -28572,7 +28587,7 @@ pub unsafe fn LAPACKE_chetrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetrf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -28615,7 +28630,7 @@ pub unsafe fn LAPACKE_zhetrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetrf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -28658,7 +28673,7 @@ pub unsafe fn LAPACKE_chetri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetri(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -28701,7 +28716,7 @@ pub unsafe fn LAPACKE_zhetri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetri(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -28750,7 +28765,7 @@ pub unsafe fn LAPACKE_chetrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -28802,7 +28817,7 @@ pub unsafe fn LAPACKE_zhetrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -28858,7 +28873,7 @@ pub unsafe fn LAPACKE_chfrk(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chfrk(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -28916,7 +28931,7 @@ pub unsafe fn LAPACKE_zhfrk(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhfrk(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -29009,7 +29024,7 @@ pub unsafe fn LAPACKE_shgeqz(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_shgeqz(
                 matrix_layout: c_int,
                 job: c_char,
@@ -29130,7 +29145,7 @@ pub unsafe fn LAPACKE_dhgeqz(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dhgeqz(
                 matrix_layout: c_int,
                 job: c_char,
@@ -29248,7 +29263,7 @@ pub unsafe fn LAPACKE_chgeqz(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chgeqz(
                 matrix_layout: c_int,
                 job: c_char,
@@ -29364,7 +29379,7 @@ pub unsafe fn LAPACKE_zhgeqz(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhgeqz(
                 matrix_layout: c_int,
                 job: c_char,
@@ -29440,7 +29455,7 @@ pub unsafe fn LAPACKE_chpcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chpcon(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -29486,7 +29501,7 @@ pub unsafe fn LAPACKE_zhpcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhpcon(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -29534,7 +29549,7 @@ pub unsafe fn LAPACKE_chpev(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chpev(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -29583,7 +29598,7 @@ pub unsafe fn LAPACKE_zhpev(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhpev(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -29632,7 +29647,7 @@ pub unsafe fn LAPACKE_chpevd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chpevd(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -29681,7 +29696,7 @@ pub unsafe fn LAPACKE_zhpevd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhpevd(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -29748,7 +29763,7 @@ pub unsafe fn LAPACKE_chpevx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chpevx(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -29842,7 +29857,7 @@ pub unsafe fn LAPACKE_zhpevx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhpevx(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -29914,7 +29929,7 @@ pub unsafe fn LAPACKE_chpgst(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chpgst(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -29957,7 +29972,7 @@ pub unsafe fn LAPACKE_zhpgst(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhpgst(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -30008,7 +30023,7 @@ pub unsafe fn LAPACKE_chpgv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chpgv(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -30063,7 +30078,7 @@ pub unsafe fn LAPACKE_zhpgv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhpgv(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -30118,7 +30133,7 @@ pub unsafe fn LAPACKE_chpgvd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chpgvd(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -30173,7 +30188,7 @@ pub unsafe fn LAPACKE_zhpgvd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhpgvd(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -30265,7 +30280,7 @@ pub unsafe fn LAPACKE_chpgvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chpgvx(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -30386,7 +30401,7 @@ pub unsafe fn LAPACKE_zhpgvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhpgvx(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -30476,7 +30491,7 @@ pub unsafe fn LAPACKE_chprfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chprfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -30542,7 +30557,7 @@ pub unsafe fn LAPACKE_zhprfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhprfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -30598,7 +30613,7 @@ pub unsafe fn LAPACKE_chpsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chpsv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -30647,7 +30662,7 @@ pub unsafe fn LAPACKE_zhpsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhpsv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -30712,7 +30727,7 @@ pub unsafe fn LAPACKE_chpsvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chpsvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -30802,7 +30817,7 @@ pub unsafe fn LAPACKE_zhpsvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhpsvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -30874,7 +30889,7 @@ pub unsafe fn LAPACKE_chptrd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chptrd(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -30920,7 +30935,7 @@ pub unsafe fn LAPACKE_zhptrd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhptrd(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -30962,7 +30977,7 @@ pub unsafe fn LAPACKE_chptrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chptrf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -31002,7 +31017,7 @@ pub unsafe fn LAPACKE_zhptrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhptrf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -31042,7 +31057,7 @@ pub unsafe fn LAPACKE_chptri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chptri(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -31082,7 +31097,7 @@ pub unsafe fn LAPACKE_zhptri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhptri(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -31128,7 +31143,7 @@ pub unsafe fn LAPACKE_chptrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chptrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -31177,7 +31192,7 @@ pub unsafe fn LAPACKE_zhptrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhptrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -31267,7 +31282,7 @@ pub unsafe fn LAPACKE_shsein(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_shsein(
                 matrix_layout: c_int,
                 job: c_char,
@@ -31388,7 +31403,7 @@ pub unsafe fn LAPACKE_dhsein(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dhsein(
                 matrix_layout: c_int,
                 job: c_char,
@@ -31506,7 +31521,7 @@ pub unsafe fn LAPACKE_chsein(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chsein(
                 matrix_layout: c_int,
                 job: c_char,
@@ -31622,7 +31637,7 @@ pub unsafe fn LAPACKE_zhsein(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhsein(
                 matrix_layout: c_int,
                 job: c_char,
@@ -31708,7 +31723,7 @@ pub unsafe fn LAPACKE_shseqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_shseqr(
                 matrix_layout: c_int,
                 job: c_char,
@@ -31769,7 +31784,7 @@ pub unsafe fn LAPACKE_dhseqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dhseqr(
                 matrix_layout: c_int,
                 job: c_char,
@@ -31828,7 +31843,7 @@ pub unsafe fn LAPACKE_chseqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chseqr(
                 matrix_layout: c_int,
                 job: c_char,
@@ -31886,7 +31901,7 @@ pub unsafe fn LAPACKE_zhseqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhseqr(
                 matrix_layout: c_int,
                 job: c_char,
@@ -31928,7 +31943,7 @@ pub unsafe fn LAPACKE_clacgv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clacgv(
                 n: lapack_int,
                 x: *mut __BindgenComplex<f32>,
@@ -31962,7 +31977,7 @@ pub unsafe fn LAPACKE_zlacgv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlacgv(
                 n: lapack_int,
                 x: *mut __BindgenComplex<f64>,
@@ -32004,7 +32019,7 @@ pub unsafe fn LAPACKE_slacn2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slacn2(
                 n: lapack_int,
                 v: *mut f32,
@@ -32050,7 +32065,7 @@ pub unsafe fn LAPACKE_dlacn2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlacn2(
                 n: lapack_int,
                 v: *mut f64,
@@ -32094,7 +32109,7 @@ pub unsafe fn LAPACKE_clacn2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clacn2(
                 n: lapack_int,
                 v: *mut __BindgenComplex<f32>,
@@ -32137,7 +32152,7 @@ pub unsafe fn LAPACKE_zlacn2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlacn2(
                 n: lapack_int,
                 v: *mut __BindgenComplex<f64>,
@@ -32184,7 +32199,7 @@ pub unsafe fn LAPACKE_slacpy(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slacpy(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -32233,7 +32248,7 @@ pub unsafe fn LAPACKE_dlacpy(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlacpy(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -32282,7 +32297,7 @@ pub unsafe fn LAPACKE_clacpy(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clacpy(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -32331,7 +32346,7 @@ pub unsafe fn LAPACKE_zlacpy(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlacpy(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -32380,7 +32395,7 @@ pub unsafe fn LAPACKE_clacp2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clacp2(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -32429,7 +32444,7 @@ pub unsafe fn LAPACKE_zlacp2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlacp2(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -32476,7 +32491,7 @@ pub unsafe fn LAPACKE_zlag2c(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlag2c(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -32522,7 +32537,7 @@ pub unsafe fn LAPACKE_slag2d(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slag2d(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -32568,7 +32583,7 @@ pub unsafe fn LAPACKE_dlag2s(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlag2s(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -32614,7 +32629,7 @@ pub unsafe fn LAPACKE_clag2z(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clag2z(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -32664,7 +32679,7 @@ pub unsafe fn LAPACKE_slagge(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slagge(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -32716,7 +32731,7 @@ pub unsafe fn LAPACKE_dlagge(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlagge(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -32768,7 +32783,7 @@ pub unsafe fn LAPACKE_clagge(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clagge(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -32820,7 +32835,7 @@ pub unsafe fn LAPACKE_zlagge(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlagge(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -32852,7 +32867,7 @@ pub unsafe fn LAPACKE_slamch(cmach: c_char) -> f32 {
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slamch(cmach: c_char) -> f32;
         }
         unsafe { LAPACKE_slamch(cmach) }
@@ -32874,7 +32889,7 @@ pub unsafe fn LAPACKE_dlamch(cmach: c_char) -> f64 {
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlamch(cmach: c_char) -> f64;
         }
         unsafe { LAPACKE_dlamch(cmach) }
@@ -32912,7 +32927,7 @@ pub unsafe fn LAPACKE_slangb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slangb(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -32958,7 +32973,7 @@ pub unsafe fn LAPACKE_dlangb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlangb(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -33004,7 +33019,7 @@ pub unsafe fn LAPACKE_clangb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clangb(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -33050,7 +33065,7 @@ pub unsafe fn LAPACKE_zlangb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlangb(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -33094,7 +33109,7 @@ pub unsafe fn LAPACKE_slange(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slange(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -33137,7 +33152,7 @@ pub unsafe fn LAPACKE_dlange(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlange(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -33180,7 +33195,7 @@ pub unsafe fn LAPACKE_clange(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clange(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -33223,7 +33238,7 @@ pub unsafe fn LAPACKE_zlange(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlange(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -33266,7 +33281,7 @@ pub unsafe fn LAPACKE_clanhe(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clanhe(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -33309,7 +33324,7 @@ pub unsafe fn LAPACKE_zlanhe(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlanhe(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -33358,7 +33373,7 @@ pub unsafe fn LAPACKE_clacrm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clacrm(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -33410,7 +33425,7 @@ pub unsafe fn LAPACKE_zlacrm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlacrm(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -33462,7 +33477,7 @@ pub unsafe fn LAPACKE_clarcm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clarcm(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -33514,7 +33529,7 @@ pub unsafe fn LAPACKE_zlarcm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlarcm(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -33560,7 +33575,7 @@ pub unsafe fn LAPACKE_slansy(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slansy(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -33603,7 +33618,7 @@ pub unsafe fn LAPACKE_dlansy(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlansy(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -33646,7 +33661,7 @@ pub unsafe fn LAPACKE_clansy(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clansy(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -33689,7 +33704,7 @@ pub unsafe fn LAPACKE_zlansy(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlansy(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -33736,7 +33751,7 @@ pub unsafe fn LAPACKE_slantr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slantr(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -33785,7 +33800,7 @@ pub unsafe fn LAPACKE_dlantr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlantr(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -33834,7 +33849,7 @@ pub unsafe fn LAPACKE_clantr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clantr(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -33883,7 +33898,7 @@ pub unsafe fn LAPACKE_zlantr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlantr(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -33944,7 +33959,7 @@ pub unsafe fn LAPACKE_slarfb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slarfb(
                 matrix_layout: c_int,
                 side: c_char,
@@ -34028,7 +34043,7 @@ pub unsafe fn LAPACKE_dlarfb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlarfb(
                 matrix_layout: c_int,
                 side: c_char,
@@ -34112,7 +34127,7 @@ pub unsafe fn LAPACKE_clarfb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clarfb(
                 matrix_layout: c_int,
                 side: c_char,
@@ -34196,7 +34211,7 @@ pub unsafe fn LAPACKE_zlarfb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlarfb(
                 matrix_layout: c_int,
                 side: c_char,
@@ -34262,7 +34277,7 @@ pub unsafe fn LAPACKE_slarfg(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slarfg(
                 n: lapack_int,
                 alpha: *mut f32,
@@ -34302,7 +34317,7 @@ pub unsafe fn LAPACKE_dlarfg(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlarfg(
                 n: lapack_int,
                 alpha: *mut f64,
@@ -34342,7 +34357,7 @@ pub unsafe fn LAPACKE_clarfg(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clarfg(
                 n: lapack_int,
                 alpha: *mut __BindgenComplex<f32>,
@@ -34382,7 +34397,7 @@ pub unsafe fn LAPACKE_zlarfg(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlarfg(
                 n: lapack_int,
                 alpha: *mut __BindgenComplex<f64>,
@@ -34432,7 +34447,7 @@ pub unsafe fn LAPACKE_slarft(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slarft(
                 matrix_layout: c_int,
                 direct: c_char,
@@ -34487,7 +34502,7 @@ pub unsafe fn LAPACKE_dlarft(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlarft(
                 matrix_layout: c_int,
                 direct: c_char,
@@ -34542,7 +34557,7 @@ pub unsafe fn LAPACKE_clarft(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clarft(
                 matrix_layout: c_int,
                 direct: c_char,
@@ -34597,7 +34612,7 @@ pub unsafe fn LAPACKE_zlarft(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlarft(
                 matrix_layout: c_int,
                 direct: c_char,
@@ -34650,7 +34665,7 @@ pub unsafe fn LAPACKE_slarfx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slarfx(
                 matrix_layout: c_int,
                 side: c_char,
@@ -34702,7 +34717,7 @@ pub unsafe fn LAPACKE_dlarfx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlarfx(
                 matrix_layout: c_int,
                 side: c_char,
@@ -34754,7 +34769,7 @@ pub unsafe fn LAPACKE_clarfx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clarfx(
                 matrix_layout: c_int,
                 side: c_char,
@@ -34806,7 +34821,7 @@ pub unsafe fn LAPACKE_zlarfx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlarfx(
                 matrix_layout: c_int,
                 side: c_char,
@@ -34848,7 +34863,7 @@ pub unsafe fn LAPACKE_slarnv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slarnv(
                 idist: lapack_int,
                 iseed: *mut lapack_int,
@@ -34885,7 +34900,7 @@ pub unsafe fn LAPACKE_dlarnv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlarnv(
                 idist: lapack_int,
                 iseed: *mut lapack_int,
@@ -34922,7 +34937,7 @@ pub unsafe fn LAPACKE_clarnv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clarnv(
                 idist: lapack_int,
                 iseed: *mut lapack_int,
@@ -34959,7 +34974,7 @@ pub unsafe fn LAPACKE_zlarnv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlarnv(
                 idist: lapack_int,
                 iseed: *mut lapack_int,
@@ -35008,7 +35023,7 @@ pub unsafe fn LAPACKE_slascl(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slascl(
                 matrix_layout: c_int,
                 type_: c_char,
@@ -35063,7 +35078,7 @@ pub unsafe fn LAPACKE_dlascl(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlascl(
                 matrix_layout: c_int,
                 type_: c_char,
@@ -35118,7 +35133,7 @@ pub unsafe fn LAPACKE_clascl(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clascl(
                 matrix_layout: c_int,
                 type_: c_char,
@@ -35173,7 +35188,7 @@ pub unsafe fn LAPACKE_zlascl(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlascl(
                 matrix_layout: c_int,
                 type_: c_char,
@@ -35224,7 +35239,7 @@ pub unsafe fn LAPACKE_slaset(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slaset(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -35273,7 +35288,7 @@ pub unsafe fn LAPACKE_dlaset(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlaset(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -35322,7 +35337,7 @@ pub unsafe fn LAPACKE_claset(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_claset(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -35371,7 +35386,7 @@ pub unsafe fn LAPACKE_zlaset(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlaset(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -35402,7 +35417,7 @@ pub unsafe fn LAPACKE_slasrt(id: c_char, n: lapack_int, d: *mut f32) -> lapack_i
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slasrt(id: c_char, n: lapack_int, d: *mut f32) -> lapack_int;
         }
         unsafe { LAPACKE_slasrt(id, n, d) }
@@ -35424,7 +35439,7 @@ pub unsafe fn LAPACKE_dlasrt(id: c_char, n: lapack_int, d: *mut f64) -> lapack_i
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlasrt(id: c_char, n: lapack_int, d: *mut f64) -> lapack_int;
         }
         unsafe { LAPACKE_dlasrt(id, n, d) }
@@ -35458,7 +35473,7 @@ pub unsafe fn LAPACKE_slassq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slassq(
                 n: lapack_int,
                 x: *mut f32,
@@ -35498,7 +35513,7 @@ pub unsafe fn LAPACKE_dlassq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlassq(
                 n: lapack_int,
                 x: *mut f64,
@@ -35538,7 +35553,7 @@ pub unsafe fn LAPACKE_classq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_classq(
                 n: lapack_int,
                 x: *mut __BindgenComplex<f32>,
@@ -35578,7 +35593,7 @@ pub unsafe fn LAPACKE_zlassq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlassq(
                 n: lapack_int,
                 x: *mut __BindgenComplex<f64>,
@@ -35624,7 +35639,7 @@ pub unsafe fn LAPACKE_slaswp(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slaswp(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -35673,7 +35688,7 @@ pub unsafe fn LAPACKE_dlaswp(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlaswp(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -35722,7 +35737,7 @@ pub unsafe fn LAPACKE_claswp(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_claswp(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -35771,7 +35786,7 @@ pub unsafe fn LAPACKE_zlaswp(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlaswp(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -35836,7 +35851,7 @@ pub unsafe fn LAPACKE_slatms(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slatms(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -35926,7 +35941,7 @@ pub unsafe fn LAPACKE_dlatms(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlatms(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -36016,7 +36031,7 @@ pub unsafe fn LAPACKE_clatms(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clatms(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -36106,7 +36121,7 @@ pub unsafe fn LAPACKE_zlatms(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlatms(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -36174,7 +36189,7 @@ pub unsafe fn LAPACKE_slauum(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slauum(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -36214,7 +36229,7 @@ pub unsafe fn LAPACKE_dlauum(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlauum(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -36254,7 +36269,7 @@ pub unsafe fn LAPACKE_clauum(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clauum(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -36294,7 +36309,7 @@ pub unsafe fn LAPACKE_zlauum(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlauum(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -36338,7 +36353,7 @@ pub unsafe fn LAPACKE_sopgtr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sopgtr(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -36384,7 +36399,7 @@ pub unsafe fn LAPACKE_dopgtr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dopgtr(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -36436,7 +36451,7 @@ pub unsafe fn LAPACKE_sopmtr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sopmtr(
                 matrix_layout: c_int,
                 side: c_char,
@@ -36491,7 +36506,7 @@ pub unsafe fn LAPACKE_dopmtr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dopmtr(
                 matrix_layout: c_int,
                 side: c_char,
@@ -36542,7 +36557,7 @@ pub unsafe fn LAPACKE_sorgbr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sorgbr(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -36591,7 +36606,7 @@ pub unsafe fn LAPACKE_dorgbr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dorgbr(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -36638,7 +36653,7 @@ pub unsafe fn LAPACKE_sorghr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sorghr(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -36684,7 +36699,7 @@ pub unsafe fn LAPACKE_dorghr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dorghr(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -36730,7 +36745,7 @@ pub unsafe fn LAPACKE_sorglq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sorglq(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -36776,7 +36791,7 @@ pub unsafe fn LAPACKE_dorglq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dorglq(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -36822,7 +36837,7 @@ pub unsafe fn LAPACKE_sorgql(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sorgql(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -36868,7 +36883,7 @@ pub unsafe fn LAPACKE_dorgql(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dorgql(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -36914,7 +36929,7 @@ pub unsafe fn LAPACKE_sorgqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sorgqr(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -36960,7 +36975,7 @@ pub unsafe fn LAPACKE_dorgqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dorgqr(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -37006,7 +37021,7 @@ pub unsafe fn LAPACKE_sorgrq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sorgrq(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -37052,7 +37067,7 @@ pub unsafe fn LAPACKE_dorgrq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dorgrq(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -37096,7 +37111,7 @@ pub unsafe fn LAPACKE_sorgtr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sorgtr(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -37139,7 +37154,7 @@ pub unsafe fn LAPACKE_dorgtr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dorgtr(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -37188,7 +37203,7 @@ pub unsafe fn LAPACKE_sorgtsqr_row(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sorgtsqr_row(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -37240,7 +37255,7 @@ pub unsafe fn LAPACKE_dorgtsqr_row(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dorgtsqr_row(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -37298,7 +37313,7 @@ pub unsafe fn LAPACKE_sormbr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sormbr(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -37359,7 +37374,7 @@ pub unsafe fn LAPACKE_dormbr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dormbr(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -37420,7 +37435,7 @@ pub unsafe fn LAPACKE_sormhr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sormhr(
                 matrix_layout: c_int,
                 side: c_char,
@@ -37481,7 +37496,7 @@ pub unsafe fn LAPACKE_dormhr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dormhr(
                 matrix_layout: c_int,
                 side: c_char,
@@ -37540,7 +37555,7 @@ pub unsafe fn LAPACKE_sormlq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sormlq(
                 matrix_layout: c_int,
                 side: c_char,
@@ -37598,7 +37613,7 @@ pub unsafe fn LAPACKE_dormlq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dormlq(
                 matrix_layout: c_int,
                 side: c_char,
@@ -37656,7 +37671,7 @@ pub unsafe fn LAPACKE_sormql(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sormql(
                 matrix_layout: c_int,
                 side: c_char,
@@ -37714,7 +37729,7 @@ pub unsafe fn LAPACKE_dormql(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dormql(
                 matrix_layout: c_int,
                 side: c_char,
@@ -37772,7 +37787,7 @@ pub unsafe fn LAPACKE_sormqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sormqr(
                 matrix_layout: c_int,
                 side: c_char,
@@ -37830,7 +37845,7 @@ pub unsafe fn LAPACKE_dormqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dormqr(
                 matrix_layout: c_int,
                 side: c_char,
@@ -37888,7 +37903,7 @@ pub unsafe fn LAPACKE_sormrq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sormrq(
                 matrix_layout: c_int,
                 side: c_char,
@@ -37946,7 +37961,7 @@ pub unsafe fn LAPACKE_dormrq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dormrq(
                 matrix_layout: c_int,
                 side: c_char,
@@ -38006,7 +38021,7 @@ pub unsafe fn LAPACKE_sormrz(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sormrz(
                 matrix_layout: c_int,
                 side: c_char,
@@ -38067,7 +38082,7 @@ pub unsafe fn LAPACKE_dormrz(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dormrz(
                 matrix_layout: c_int,
                 side: c_char,
@@ -38126,7 +38141,7 @@ pub unsafe fn LAPACKE_sormtr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sormtr(
                 matrix_layout: c_int,
                 side: c_char,
@@ -38184,7 +38199,7 @@ pub unsafe fn LAPACKE_dormtr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dormtr(
                 matrix_layout: c_int,
                 side: c_char,
@@ -38236,7 +38251,7 @@ pub unsafe fn LAPACKE_spbcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spbcon(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -38285,7 +38300,7 @@ pub unsafe fn LAPACKE_dpbcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpbcon(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -38334,7 +38349,7 @@ pub unsafe fn LAPACKE_cpbcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpbcon(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -38383,7 +38398,7 @@ pub unsafe fn LAPACKE_zpbcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpbcon(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -38434,7 +38449,7 @@ pub unsafe fn LAPACKE_spbequ(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spbequ(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -38486,7 +38501,7 @@ pub unsafe fn LAPACKE_dpbequ(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpbequ(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -38538,7 +38553,7 @@ pub unsafe fn LAPACKE_cpbequ(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpbequ(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -38590,7 +38605,7 @@ pub unsafe fn LAPACKE_zpbequ(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpbequ(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -38656,7 +38671,7 @@ pub unsafe fn LAPACKE_spbrfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spbrfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -38746,7 +38761,7 @@ pub unsafe fn LAPACKE_dpbrfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpbrfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -38836,7 +38851,7 @@ pub unsafe fn LAPACKE_cpbrfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpbrfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -38926,7 +38941,7 @@ pub unsafe fn LAPACKE_zpbrfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpbrfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -38996,7 +39011,7 @@ pub unsafe fn LAPACKE_spbstf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spbstf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -39039,7 +39054,7 @@ pub unsafe fn LAPACKE_dpbstf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpbstf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -39082,7 +39097,7 @@ pub unsafe fn LAPACKE_cpbstf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpbstf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -39125,7 +39140,7 @@ pub unsafe fn LAPACKE_zpbstf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpbstf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -39174,7 +39189,7 @@ pub unsafe fn LAPACKE_spbsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spbsv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -39226,7 +39241,7 @@ pub unsafe fn LAPACKE_dpbsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpbsv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -39278,7 +39293,7 @@ pub unsafe fn LAPACKE_cpbsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpbsv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -39330,7 +39345,7 @@ pub unsafe fn LAPACKE_zpbsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpbsv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -39424,7 +39439,7 @@ pub unsafe fn LAPACKE_spbsvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spbsvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -39550,7 +39565,7 @@ pub unsafe fn LAPACKE_dpbsvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpbsvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -39676,7 +39691,7 @@ pub unsafe fn LAPACKE_cpbsvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpbsvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -39802,7 +39817,7 @@ pub unsafe fn LAPACKE_zpbsvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpbsvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -39880,7 +39895,7 @@ pub unsafe fn LAPACKE_spbtrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spbtrf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -39923,7 +39938,7 @@ pub unsafe fn LAPACKE_dpbtrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpbtrf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -39966,7 +39981,7 @@ pub unsafe fn LAPACKE_cpbtrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpbtrf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -40009,7 +40024,7 @@ pub unsafe fn LAPACKE_zpbtrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpbtrf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -40058,7 +40073,7 @@ pub unsafe fn LAPACKE_spbtrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spbtrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -40110,7 +40125,7 @@ pub unsafe fn LAPACKE_dpbtrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpbtrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -40162,7 +40177,7 @@ pub unsafe fn LAPACKE_cpbtrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpbtrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -40214,7 +40229,7 @@ pub unsafe fn LAPACKE_zpbtrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpbtrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -40258,7 +40273,7 @@ pub unsafe fn LAPACKE_spftrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spftrf(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -40298,7 +40313,7 @@ pub unsafe fn LAPACKE_dpftrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpftrf(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -40338,7 +40353,7 @@ pub unsafe fn LAPACKE_cpftrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpftrf(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -40378,7 +40393,7 @@ pub unsafe fn LAPACKE_zpftrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpftrf(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -40418,7 +40433,7 @@ pub unsafe fn LAPACKE_spftri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spftri(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -40458,7 +40473,7 @@ pub unsafe fn LAPACKE_dpftri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpftri(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -40498,7 +40513,7 @@ pub unsafe fn LAPACKE_cpftri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpftri(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -40538,7 +40553,7 @@ pub unsafe fn LAPACKE_zpftri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpftri(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -40584,7 +40599,7 @@ pub unsafe fn LAPACKE_spftrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spftrs(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -40633,7 +40648,7 @@ pub unsafe fn LAPACKE_dpftrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpftrs(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -40682,7 +40697,7 @@ pub unsafe fn LAPACKE_cpftrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpftrs(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -40731,7 +40746,7 @@ pub unsafe fn LAPACKE_zpftrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpftrs(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -40778,7 +40793,7 @@ pub unsafe fn LAPACKE_spocon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spocon(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -40824,7 +40839,7 @@ pub unsafe fn LAPACKE_dpocon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpocon(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -40870,7 +40885,7 @@ pub unsafe fn LAPACKE_cpocon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpocon(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -40916,7 +40931,7 @@ pub unsafe fn LAPACKE_zpocon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpocon(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -40962,7 +40977,7 @@ pub unsafe fn LAPACKE_spoequ(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spoequ(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -41008,7 +41023,7 @@ pub unsafe fn LAPACKE_dpoequ(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpoequ(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -41054,7 +41069,7 @@ pub unsafe fn LAPACKE_cpoequ(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpoequ(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -41100,7 +41115,7 @@ pub unsafe fn LAPACKE_zpoequ(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpoequ(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -41146,7 +41161,7 @@ pub unsafe fn LAPACKE_spoequb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spoequb(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -41192,7 +41207,7 @@ pub unsafe fn LAPACKE_dpoequb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpoequb(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -41238,7 +41253,7 @@ pub unsafe fn LAPACKE_cpoequb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpoequb(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -41284,7 +41299,7 @@ pub unsafe fn LAPACKE_zpoequb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpoequb(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -41344,7 +41359,7 @@ pub unsafe fn LAPACKE_sporfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sporfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -41428,7 +41443,7 @@ pub unsafe fn LAPACKE_dporfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dporfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -41512,7 +41527,7 @@ pub unsafe fn LAPACKE_cporfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cporfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -41596,7 +41611,7 @@ pub unsafe fn LAPACKE_zporfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zporfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -41718,7 +41733,7 @@ pub unsafe fn LAPACKE_sporfsx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sporfsx(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -41854,7 +41869,7 @@ pub unsafe fn LAPACKE_dporfsx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dporfsx(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -41990,7 +42005,7 @@ pub unsafe fn LAPACKE_cporfsx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cporfsx(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -42126,7 +42141,7 @@ pub unsafe fn LAPACKE_zporfsx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zporfsx(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -42212,7 +42227,7 @@ pub unsafe fn LAPACKE_sposv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sposv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -42261,7 +42276,7 @@ pub unsafe fn LAPACKE_dposv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dposv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -42310,7 +42325,7 @@ pub unsafe fn LAPACKE_cposv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cposv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -42359,7 +42374,7 @@ pub unsafe fn LAPACKE_zposv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zposv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -42414,7 +42429,7 @@ pub unsafe fn LAPACKE_dsposv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsposv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -42472,7 +42487,7 @@ pub unsafe fn LAPACKE_zcposv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zcposv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -42565,7 +42580,7 @@ pub unsafe fn LAPACKE_sposvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sposvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -42686,7 +42701,7 @@ pub unsafe fn LAPACKE_dposvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dposvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -42807,7 +42822,7 @@ pub unsafe fn LAPACKE_cposvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cposvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -42928,7 +42943,7 @@ pub unsafe fn LAPACKE_zposvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zposvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -43064,7 +43079,7 @@ pub unsafe fn LAPACKE_sposvxx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sposvxx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -43210,7 +43225,7 @@ pub unsafe fn LAPACKE_dposvxx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dposvxx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -43356,7 +43371,7 @@ pub unsafe fn LAPACKE_cposvxx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cposvxx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -43502,7 +43517,7 @@ pub unsafe fn LAPACKE_zposvxx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zposvxx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -43586,7 +43601,7 @@ pub unsafe fn LAPACKE_spotrf2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spotrf2(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -43626,7 +43641,7 @@ pub unsafe fn LAPACKE_dpotrf2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpotrf2(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -43666,7 +43681,7 @@ pub unsafe fn LAPACKE_cpotrf2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpotrf2(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -43706,7 +43721,7 @@ pub unsafe fn LAPACKE_zpotrf2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpotrf2(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -43746,7 +43761,7 @@ pub unsafe fn LAPACKE_spotrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spotrf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -43786,7 +43801,7 @@ pub unsafe fn LAPACKE_dpotrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpotrf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -43826,7 +43841,7 @@ pub unsafe fn LAPACKE_cpotrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpotrf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -43866,7 +43881,7 @@ pub unsafe fn LAPACKE_zpotrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpotrf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -43906,7 +43921,7 @@ pub unsafe fn LAPACKE_spotri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spotri(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -43946,7 +43961,7 @@ pub unsafe fn LAPACKE_dpotri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpotri(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -43986,7 +44001,7 @@ pub unsafe fn LAPACKE_cpotri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpotri(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -44026,7 +44041,7 @@ pub unsafe fn LAPACKE_zpotri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpotri(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -44072,7 +44087,7 @@ pub unsafe fn LAPACKE_spotrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spotrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -44121,7 +44136,7 @@ pub unsafe fn LAPACKE_dpotrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpotrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -44170,7 +44185,7 @@ pub unsafe fn LAPACKE_cpotrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpotrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -44219,7 +44234,7 @@ pub unsafe fn LAPACKE_zpotrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpotrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -44264,7 +44279,7 @@ pub unsafe fn LAPACKE_sppcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sppcon(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -44307,7 +44322,7 @@ pub unsafe fn LAPACKE_dppcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dppcon(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -44350,7 +44365,7 @@ pub unsafe fn LAPACKE_cppcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cppcon(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -44393,7 +44408,7 @@ pub unsafe fn LAPACKE_zppcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zppcon(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -44438,7 +44453,7 @@ pub unsafe fn LAPACKE_sppequ(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sppequ(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -44484,7 +44499,7 @@ pub unsafe fn LAPACKE_dppequ(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dppequ(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -44530,7 +44545,7 @@ pub unsafe fn LAPACKE_cppequ(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cppequ(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -44576,7 +44591,7 @@ pub unsafe fn LAPACKE_zppequ(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zppequ(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -44632,7 +44647,7 @@ pub unsafe fn LAPACKE_spprfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spprfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -44693,7 +44708,7 @@ pub unsafe fn LAPACKE_dpprfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpprfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -44754,7 +44769,7 @@ pub unsafe fn LAPACKE_cpprfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpprfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -44815,7 +44830,7 @@ pub unsafe fn LAPACKE_zpprfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpprfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -44866,7 +44881,7 @@ pub unsafe fn LAPACKE_sppsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sppsv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -44912,7 +44927,7 @@ pub unsafe fn LAPACKE_dppsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dppsv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -44958,7 +44973,7 @@ pub unsafe fn LAPACKE_cppsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cppsv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -45004,7 +45019,7 @@ pub unsafe fn LAPACKE_zppsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zppsv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -45087,7 +45102,7 @@ pub unsafe fn LAPACKE_sppsvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sppsvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -45198,7 +45213,7 @@ pub unsafe fn LAPACKE_dppsvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dppsvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -45309,7 +45324,7 @@ pub unsafe fn LAPACKE_cppsvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cppsvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -45420,7 +45435,7 @@ pub unsafe fn LAPACKE_zppsvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zppsvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -45488,7 +45503,7 @@ pub unsafe fn LAPACKE_spptrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spptrf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -45525,7 +45540,7 @@ pub unsafe fn LAPACKE_dpptrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpptrf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -45562,7 +45577,7 @@ pub unsafe fn LAPACKE_cpptrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpptrf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -45599,7 +45614,7 @@ pub unsafe fn LAPACKE_zpptrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpptrf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -45636,7 +45651,7 @@ pub unsafe fn LAPACKE_spptri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spptri(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -45673,7 +45688,7 @@ pub unsafe fn LAPACKE_dpptri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpptri(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -45710,7 +45725,7 @@ pub unsafe fn LAPACKE_cpptri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpptri(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -45747,7 +45762,7 @@ pub unsafe fn LAPACKE_zpptri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpptri(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -45790,7 +45805,7 @@ pub unsafe fn LAPACKE_spptrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spptrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -45836,7 +45851,7 @@ pub unsafe fn LAPACKE_dpptrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpptrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -45882,7 +45897,7 @@ pub unsafe fn LAPACKE_cpptrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpptrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -45928,7 +45943,7 @@ pub unsafe fn LAPACKE_zpptrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpptrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -45976,7 +45991,7 @@ pub unsafe fn LAPACKE_spstrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spstrf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -46025,7 +46040,7 @@ pub unsafe fn LAPACKE_dpstrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpstrf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -46074,7 +46089,7 @@ pub unsafe fn LAPACKE_cpstrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpstrf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -46123,7 +46138,7 @@ pub unsafe fn LAPACKE_zpstrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpstrf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -46166,7 +46181,7 @@ pub unsafe fn LAPACKE_sptcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sptcon(
                 n: lapack_int,
                 d: *const f32,
@@ -46206,7 +46221,7 @@ pub unsafe fn LAPACKE_dptcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dptcon(
                 n: lapack_int,
                 d: *const f64,
@@ -46246,7 +46261,7 @@ pub unsafe fn LAPACKE_cptcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cptcon(
                 n: lapack_int,
                 d: *const f32,
@@ -46286,7 +46301,7 @@ pub unsafe fn LAPACKE_zptcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zptcon(
                 n: lapack_int,
                 d: *const f64,
@@ -46330,7 +46345,7 @@ pub unsafe fn LAPACKE_spteqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spteqr(
                 matrix_layout: c_int,
                 compz: c_char,
@@ -46376,7 +46391,7 @@ pub unsafe fn LAPACKE_dpteqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpteqr(
                 matrix_layout: c_int,
                 compz: c_char,
@@ -46422,7 +46437,7 @@ pub unsafe fn LAPACKE_cpteqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpteqr(
                 matrix_layout: c_int,
                 compz: c_char,
@@ -46468,7 +46483,7 @@ pub unsafe fn LAPACKE_zpteqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpteqr(
                 matrix_layout: c_int,
                 compz: c_char,
@@ -46526,7 +46541,7 @@ pub unsafe fn LAPACKE_sptrfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sptrfs(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -46590,7 +46605,7 @@ pub unsafe fn LAPACKE_dptrfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dptrfs(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -46656,7 +46671,7 @@ pub unsafe fn LAPACKE_cptrfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cptrfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -46725,7 +46740,7 @@ pub unsafe fn LAPACKE_zptrfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zptrfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -46780,7 +46795,7 @@ pub unsafe fn LAPACKE_sptsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sptsv(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -46826,7 +46841,7 @@ pub unsafe fn LAPACKE_dptsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dptsv(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -46872,7 +46887,7 @@ pub unsafe fn LAPACKE_cptsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cptsv(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -46918,7 +46933,7 @@ pub unsafe fn LAPACKE_zptsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zptsv(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -46980,7 +46995,7 @@ pub unsafe fn LAPACKE_sptsvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sptsvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -47068,7 +47083,7 @@ pub unsafe fn LAPACKE_dptsvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dptsvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -47156,7 +47171,7 @@ pub unsafe fn LAPACKE_cptsvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cptsvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -47244,7 +47259,7 @@ pub unsafe fn LAPACKE_zptsvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zptsvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -47300,7 +47315,7 @@ pub unsafe fn LAPACKE_spttrf(n: lapack_int, d: *mut f32, e: *mut f32) -> lapack_
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spttrf(n: lapack_int, d: *mut f32, e: *mut f32) -> lapack_int;
         }
         unsafe { LAPACKE_spttrf(n, d, e) }
@@ -47322,7 +47337,7 @@ pub unsafe fn LAPACKE_dpttrf(n: lapack_int, d: *mut f64, e: *mut f64) -> lapack_
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpttrf(n: lapack_int, d: *mut f64, e: *mut f64) -> lapack_int;
         }
         unsafe { LAPACKE_dpttrf(n, d, e) }
@@ -47352,7 +47367,7 @@ pub unsafe fn LAPACKE_cpttrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpttrf(
                 n: lapack_int,
                 d: *mut f32,
@@ -47386,7 +47401,7 @@ pub unsafe fn LAPACKE_zpttrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpttrf(
                 n: lapack_int,
                 d: *mut f64,
@@ -47428,7 +47443,7 @@ pub unsafe fn LAPACKE_spttrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spttrs(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -47474,7 +47489,7 @@ pub unsafe fn LAPACKE_dpttrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpttrs(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -47522,7 +47537,7 @@ pub unsafe fn LAPACKE_cpttrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpttrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -47571,7 +47586,7 @@ pub unsafe fn LAPACKE_zpttrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpttrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -47624,7 +47639,7 @@ pub unsafe fn LAPACKE_ssbev(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssbev(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -47679,7 +47694,7 @@ pub unsafe fn LAPACKE_dsbev(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsbev(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -47734,7 +47749,7 @@ pub unsafe fn LAPACKE_ssbevd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssbevd(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -47789,7 +47804,7 @@ pub unsafe fn LAPACKE_dsbevd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsbevd(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -47887,7 +47902,7 @@ pub unsafe fn LAPACKE_ssbevx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssbevx(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -48018,7 +48033,7 @@ pub unsafe fn LAPACKE_dsbevx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsbevx(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -48110,7 +48125,7 @@ pub unsafe fn LAPACKE_ssbgst(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssbgst(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -48171,7 +48186,7 @@ pub unsafe fn LAPACKE_dsbgst(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsbgst(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -48234,7 +48249,7 @@ pub unsafe fn LAPACKE_ssbgv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssbgv(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -48300,7 +48315,7 @@ pub unsafe fn LAPACKE_dsbgv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsbgv(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -48366,7 +48381,7 @@ pub unsafe fn LAPACKE_ssbgvd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssbgvd(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -48432,7 +48447,7 @@ pub unsafe fn LAPACKE_dsbgvd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsbgvd(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -48544,7 +48559,7 @@ pub unsafe fn LAPACKE_ssbgvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssbgvx(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -48690,7 +48705,7 @@ pub unsafe fn LAPACKE_dsbgvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsbgvx(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -48786,7 +48801,7 @@ pub unsafe fn LAPACKE_ssbtrd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssbtrd(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -48844,7 +48859,7 @@ pub unsafe fn LAPACKE_dsbtrd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsbtrd(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -48902,7 +48917,7 @@ pub unsafe fn LAPACKE_ssfrk(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssfrk(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -48960,7 +48975,7 @@ pub unsafe fn LAPACKE_dsfrk(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsfrk(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -49010,7 +49025,7 @@ pub unsafe fn LAPACKE_sspcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sspcon(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -49056,7 +49071,7 @@ pub unsafe fn LAPACKE_dspcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dspcon(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -49102,7 +49117,7 @@ pub unsafe fn LAPACKE_cspcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cspcon(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -49148,7 +49163,7 @@ pub unsafe fn LAPACKE_zspcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zspcon(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -49196,7 +49211,7 @@ pub unsafe fn LAPACKE_sspev(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sspev(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -49245,7 +49260,7 @@ pub unsafe fn LAPACKE_dspev(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dspev(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -49294,7 +49309,7 @@ pub unsafe fn LAPACKE_sspevd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sspevd(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -49343,7 +49358,7 @@ pub unsafe fn LAPACKE_dspevd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dspevd(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -49410,7 +49425,7 @@ pub unsafe fn LAPACKE_sspevx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sspevx(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -49504,7 +49519,7 @@ pub unsafe fn LAPACKE_dspevx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dspevx(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -49576,7 +49591,7 @@ pub unsafe fn LAPACKE_sspgst(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sspgst(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -49619,7 +49634,7 @@ pub unsafe fn LAPACKE_dspgst(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dspgst(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -49670,7 +49685,7 @@ pub unsafe fn LAPACKE_sspgv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sspgv(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -49725,7 +49740,7 @@ pub unsafe fn LAPACKE_dspgv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dspgv(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -49780,7 +49795,7 @@ pub unsafe fn LAPACKE_sspgvd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sspgvd(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -49835,7 +49850,7 @@ pub unsafe fn LAPACKE_dspgvd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dspgvd(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -49927,7 +49942,7 @@ pub unsafe fn LAPACKE_sspgvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sspgvx(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -50048,7 +50063,7 @@ pub unsafe fn LAPACKE_dspgvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dspgvx(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -50138,7 +50153,7 @@ pub unsafe fn LAPACKE_ssprfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssprfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -50204,7 +50219,7 @@ pub unsafe fn LAPACKE_dsprfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsprfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -50270,7 +50285,7 @@ pub unsafe fn LAPACKE_csprfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csprfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -50336,7 +50351,7 @@ pub unsafe fn LAPACKE_zsprfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsprfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -50392,7 +50407,7 @@ pub unsafe fn LAPACKE_sspsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sspsv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -50441,7 +50456,7 @@ pub unsafe fn LAPACKE_dspsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dspsv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -50490,7 +50505,7 @@ pub unsafe fn LAPACKE_cspsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cspsv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -50539,7 +50554,7 @@ pub unsafe fn LAPACKE_zspsv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zspsv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -50604,7 +50619,7 @@ pub unsafe fn LAPACKE_sspsvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sspsvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -50694,7 +50709,7 @@ pub unsafe fn LAPACKE_dspsvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dspsvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -50784,7 +50799,7 @@ pub unsafe fn LAPACKE_cspsvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cspsvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -50874,7 +50889,7 @@ pub unsafe fn LAPACKE_zspsvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zspsvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -50946,7 +50961,7 @@ pub unsafe fn LAPACKE_ssptrd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssptrd(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -50992,7 +51007,7 @@ pub unsafe fn LAPACKE_dsptrd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsptrd(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -51034,7 +51049,7 @@ pub unsafe fn LAPACKE_ssptrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssptrf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -51074,7 +51089,7 @@ pub unsafe fn LAPACKE_dsptrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsptrf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -51114,7 +51129,7 @@ pub unsafe fn LAPACKE_csptrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csptrf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -51154,7 +51169,7 @@ pub unsafe fn LAPACKE_zsptrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsptrf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -51194,7 +51209,7 @@ pub unsafe fn LAPACKE_ssptri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssptri(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -51234,7 +51249,7 @@ pub unsafe fn LAPACKE_dsptri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsptri(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -51274,7 +51289,7 @@ pub unsafe fn LAPACKE_csptri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csptri(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -51314,7 +51329,7 @@ pub unsafe fn LAPACKE_zsptri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsptri(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -51360,7 +51375,7 @@ pub unsafe fn LAPACKE_ssptrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssptrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -51409,7 +51424,7 @@ pub unsafe fn LAPACKE_dsptrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsptrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -51458,7 +51473,7 @@ pub unsafe fn LAPACKE_csptrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csptrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -51507,7 +51522,7 @@ pub unsafe fn LAPACKE_zsptrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsptrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -51570,7 +51585,7 @@ pub unsafe fn LAPACKE_sstebz(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sstebz(
                 range: c_char,
                 order: c_char,
@@ -51644,7 +51659,7 @@ pub unsafe fn LAPACKE_dstebz(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dstebz(
                 range: c_char,
                 order: c_char,
@@ -51702,7 +51717,7 @@ pub unsafe fn LAPACKE_sstedc(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sstedc(
                 matrix_layout: c_int,
                 compz: c_char,
@@ -51748,7 +51763,7 @@ pub unsafe fn LAPACKE_dstedc(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dstedc(
                 matrix_layout: c_int,
                 compz: c_char,
@@ -51794,7 +51809,7 @@ pub unsafe fn LAPACKE_cstedc(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cstedc(
                 matrix_layout: c_int,
                 compz: c_char,
@@ -51840,7 +51855,7 @@ pub unsafe fn LAPACKE_zstedc(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zstedc(
                 matrix_layout: c_int,
                 compz: c_char,
@@ -51906,7 +51921,7 @@ pub unsafe fn LAPACKE_sstegr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sstegr(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -52000,7 +52015,7 @@ pub unsafe fn LAPACKE_dstegr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dstegr(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -52094,7 +52109,7 @@ pub unsafe fn LAPACKE_cstegr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cstegr(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -52188,7 +52203,7 @@ pub unsafe fn LAPACKE_zstegr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zstegr(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -52270,7 +52285,7 @@ pub unsafe fn LAPACKE_sstein(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sstein(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -52328,7 +52343,7 @@ pub unsafe fn LAPACKE_dstein(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dstein(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -52386,7 +52401,7 @@ pub unsafe fn LAPACKE_cstein(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cstein(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -52444,7 +52459,7 @@ pub unsafe fn LAPACKE_zstein(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zstein(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -52534,7 +52549,7 @@ pub unsafe fn LAPACKE_sstemr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sstemr(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -52650,7 +52665,7 @@ pub unsafe fn LAPACKE_dstemr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dstemr(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -52766,7 +52781,7 @@ pub unsafe fn LAPACKE_cstemr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cstemr(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -52882,7 +52897,7 @@ pub unsafe fn LAPACKE_zstemr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zstemr(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -52958,7 +52973,7 @@ pub unsafe fn LAPACKE_ssteqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssteqr(
                 matrix_layout: c_int,
                 compz: c_char,
@@ -53004,7 +53019,7 @@ pub unsafe fn LAPACKE_dsteqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsteqr(
                 matrix_layout: c_int,
                 compz: c_char,
@@ -53050,7 +53065,7 @@ pub unsafe fn LAPACKE_csteqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csteqr(
                 matrix_layout: c_int,
                 compz: c_char,
@@ -53096,7 +53111,7 @@ pub unsafe fn LAPACKE_zsteqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsteqr(
                 matrix_layout: c_int,
                 compz: c_char,
@@ -53126,7 +53141,7 @@ pub unsafe fn LAPACKE_ssterf(n: lapack_int, d: *mut f32, e: *mut f32) -> lapack_
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssterf(n: lapack_int, d: *mut f32, e: *mut f32) -> lapack_int;
         }
         unsafe { LAPACKE_ssterf(n, d, e) }
@@ -53148,7 +53163,7 @@ pub unsafe fn LAPACKE_dsterf(n: lapack_int, d: *mut f64, e: *mut f64) -> lapack_
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsterf(n: lapack_int, d: *mut f64, e: *mut f64) -> lapack_int;
         }
         unsafe { LAPACKE_dsterf(n, d, e) }
@@ -53186,7 +53201,7 @@ pub unsafe fn LAPACKE_sstev(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sstev(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -53232,7 +53247,7 @@ pub unsafe fn LAPACKE_dstev(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dstev(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -53278,7 +53293,7 @@ pub unsafe fn LAPACKE_sstevd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sstevd(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -53324,7 +53339,7 @@ pub unsafe fn LAPACKE_dstevd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dstevd(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -53390,7 +53405,7 @@ pub unsafe fn LAPACKE_sstevr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sstevr(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -53484,7 +53499,7 @@ pub unsafe fn LAPACKE_dstevr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dstevr(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -53578,7 +53593,7 @@ pub unsafe fn LAPACKE_sstevx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sstevx(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -53672,7 +53687,7 @@ pub unsafe fn LAPACKE_dstevx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dstevx(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -53748,7 +53763,7 @@ pub unsafe fn LAPACKE_ssycon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssycon(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -53797,7 +53812,7 @@ pub unsafe fn LAPACKE_dsycon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsycon(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -53846,7 +53861,7 @@ pub unsafe fn LAPACKE_csycon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csycon(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -53895,7 +53910,7 @@ pub unsafe fn LAPACKE_zsycon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsycon(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -53944,7 +53959,7 @@ pub unsafe fn LAPACKE_ssyequb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssyequb(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -53993,7 +54008,7 @@ pub unsafe fn LAPACKE_dsyequb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsyequb(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -54042,7 +54057,7 @@ pub unsafe fn LAPACKE_csyequb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csyequb(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -54091,7 +54106,7 @@ pub unsafe fn LAPACKE_zsyequb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsyequb(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -54138,7 +54153,7 @@ pub unsafe fn LAPACKE_ssyev(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssyev(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -54184,7 +54199,7 @@ pub unsafe fn LAPACKE_dsyev(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsyev(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -54230,7 +54245,7 @@ pub unsafe fn LAPACKE_ssyevd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssyevd(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -54276,7 +54291,7 @@ pub unsafe fn LAPACKE_dsyevd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsyevd(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -54362,7 +54377,7 @@ pub unsafe fn LAPACKE_ssyevr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssyevr(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -54478,7 +54493,7 @@ pub unsafe fn LAPACKE_dsyevr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsyevr(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -54594,7 +54609,7 @@ pub unsafe fn LAPACKE_ssyevx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssyevx(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -54710,7 +54725,7 @@ pub unsafe fn LAPACKE_dsyevx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsyevx(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -54788,7 +54803,7 @@ pub unsafe fn LAPACKE_ssygst(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssygst(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -54837,7 +54852,7 @@ pub unsafe fn LAPACKE_dsygst(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsygst(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -54890,7 +54905,7 @@ pub unsafe fn LAPACKE_ssygv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssygv(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -54945,7 +54960,7 @@ pub unsafe fn LAPACKE_dsygv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsygv(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -55000,7 +55015,7 @@ pub unsafe fn LAPACKE_ssygvd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssygvd(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -55055,7 +55070,7 @@ pub unsafe fn LAPACKE_dsygvd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsygvd(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -55153,7 +55168,7 @@ pub unsafe fn LAPACKE_ssygvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssygvx(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -55284,7 +55299,7 @@ pub unsafe fn LAPACKE_dsygvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsygvx(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -55384,7 +55399,7 @@ pub unsafe fn LAPACKE_ssyrfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssyrfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -55474,7 +55489,7 @@ pub unsafe fn LAPACKE_dsyrfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsyrfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -55564,7 +55579,7 @@ pub unsafe fn LAPACKE_csyrfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csyrfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -55654,7 +55669,7 @@ pub unsafe fn LAPACKE_zsyrfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsyrfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -55781,7 +55796,7 @@ pub unsafe fn LAPACKE_ssyrfsx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssyrfsx(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -55922,7 +55937,7 @@ pub unsafe fn LAPACKE_dsyrfsx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsyrfsx(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -56063,7 +56078,7 @@ pub unsafe fn LAPACKE_csyrfsx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csyrfsx(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -56204,7 +56219,7 @@ pub unsafe fn LAPACKE_zsyrfsx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsyrfsx(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -56294,7 +56309,7 @@ pub unsafe fn LAPACKE_ssysv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssysv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -56346,7 +56361,7 @@ pub unsafe fn LAPACKE_dsysv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsysv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -56398,7 +56413,7 @@ pub unsafe fn LAPACKE_csysv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csysv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -56450,7 +56465,7 @@ pub unsafe fn LAPACKE_zsysv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsysv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -56538,7 +56553,7 @@ pub unsafe fn LAPACKE_ssysvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssysvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -56654,7 +56669,7 @@ pub unsafe fn LAPACKE_dsysvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsysvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -56770,7 +56785,7 @@ pub unsafe fn LAPACKE_csysvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csysvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -56886,7 +56901,7 @@ pub unsafe fn LAPACKE_zsysvx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsysvx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -57023,7 +57038,7 @@ pub unsafe fn LAPACKE_ssysvxx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssysvxx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -57174,7 +57189,7 @@ pub unsafe fn LAPACKE_dsysvxx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsysvxx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -57325,7 +57340,7 @@ pub unsafe fn LAPACKE_csysvxx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csysvxx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -57476,7 +57491,7 @@ pub unsafe fn LAPACKE_zsysvxx(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsysvxx(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -57568,7 +57583,7 @@ pub unsafe fn LAPACKE_ssytrd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytrd(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -57617,7 +57632,7 @@ pub unsafe fn LAPACKE_dsytrd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytrd(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -57662,7 +57677,7 @@ pub unsafe fn LAPACKE_ssytrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytrf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -57705,7 +57720,7 @@ pub unsafe fn LAPACKE_dsytrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytrf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -57748,7 +57763,7 @@ pub unsafe fn LAPACKE_csytrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytrf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -57791,7 +57806,7 @@ pub unsafe fn LAPACKE_zsytrf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytrf(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -57834,7 +57849,7 @@ pub unsafe fn LAPACKE_ssytri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytri(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -57877,7 +57892,7 @@ pub unsafe fn LAPACKE_dsytri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytri(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -57920,7 +57935,7 @@ pub unsafe fn LAPACKE_csytri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytri(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -57963,7 +57978,7 @@ pub unsafe fn LAPACKE_zsytri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytri(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -58012,7 +58027,7 @@ pub unsafe fn LAPACKE_ssytrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -58064,7 +58079,7 @@ pub unsafe fn LAPACKE_dsytrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -58116,7 +58131,7 @@ pub unsafe fn LAPACKE_csytrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -58168,7 +58183,7 @@ pub unsafe fn LAPACKE_zsytrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -58220,7 +58235,7 @@ pub unsafe fn LAPACKE_stbcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stbcon(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -58272,7 +58287,7 @@ pub unsafe fn LAPACKE_dtbcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtbcon(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -58324,7 +58339,7 @@ pub unsafe fn LAPACKE_ctbcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctbcon(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -58376,7 +58391,7 @@ pub unsafe fn LAPACKE_ztbcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztbcon(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -58442,7 +58457,7 @@ pub unsafe fn LAPACKE_stbrfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stbrfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -58532,7 +58547,7 @@ pub unsafe fn LAPACKE_dtbrfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtbrfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -58622,7 +58637,7 @@ pub unsafe fn LAPACKE_ctbrfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctbrfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -58712,7 +58727,7 @@ pub unsafe fn LAPACKE_ztbrfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztbrfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -58792,7 +58807,7 @@ pub unsafe fn LAPACKE_stbtrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stbtrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -58850,7 +58865,7 @@ pub unsafe fn LAPACKE_dtbtrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtbtrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -58908,7 +58923,7 @@ pub unsafe fn LAPACKE_ctbtrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctbtrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -58966,7 +58981,7 @@ pub unsafe fn LAPACKE_ztbtrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztbtrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -59026,7 +59041,7 @@ pub unsafe fn LAPACKE_stfsm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stfsm(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -59089,7 +59104,7 @@ pub unsafe fn LAPACKE_dtfsm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtfsm(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -59152,7 +59167,7 @@ pub unsafe fn LAPACKE_ctfsm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctfsm(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -59215,7 +59230,7 @@ pub unsafe fn LAPACKE_ztfsm(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztfsm(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -59266,7 +59281,7 @@ pub unsafe fn LAPACKE_stftri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stftri(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -59309,7 +59324,7 @@ pub unsafe fn LAPACKE_dtftri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtftri(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -59352,7 +59367,7 @@ pub unsafe fn LAPACKE_ctftri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctftri(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -59395,7 +59410,7 @@ pub unsafe fn LAPACKE_ztftri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztftri(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -59438,7 +59453,7 @@ pub unsafe fn LAPACKE_stfttp(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stfttp(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -59481,7 +59496,7 @@ pub unsafe fn LAPACKE_dtfttp(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtfttp(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -59524,7 +59539,7 @@ pub unsafe fn LAPACKE_ctfttp(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctfttp(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -59567,7 +59582,7 @@ pub unsafe fn LAPACKE_ztfttp(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztfttp(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -59612,7 +59627,7 @@ pub unsafe fn LAPACKE_stfttr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stfttr(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -59658,7 +59673,7 @@ pub unsafe fn LAPACKE_dtfttr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtfttr(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -59704,7 +59719,7 @@ pub unsafe fn LAPACKE_ctfttr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctfttr(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -59750,7 +59765,7 @@ pub unsafe fn LAPACKE_ztfttr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztfttr(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -59814,7 +59829,7 @@ pub unsafe fn LAPACKE_stgevc(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stgevc(
                 matrix_layout: c_int,
                 side: c_char,
@@ -59904,7 +59919,7 @@ pub unsafe fn LAPACKE_dtgevc(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtgevc(
                 matrix_layout: c_int,
                 side: c_char,
@@ -59994,7 +60009,7 @@ pub unsafe fn LAPACKE_ctgevc(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctgevc(
                 matrix_layout: c_int,
                 side: c_char,
@@ -60084,7 +60099,7 @@ pub unsafe fn LAPACKE_ztgevc(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztgevc(
                 matrix_layout: c_int,
                 side: c_char,
@@ -60170,7 +60185,7 @@ pub unsafe fn LAPACKE_stgexc(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stgexc(
                 matrix_layout: c_int,
                 wantq: lapack_int,
@@ -60254,7 +60269,7 @@ pub unsafe fn LAPACKE_dtgexc(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtgexc(
                 matrix_layout: c_int,
                 wantq: lapack_int,
@@ -60338,7 +60353,7 @@ pub unsafe fn LAPACKE_ctgexc(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctgexc(
                 matrix_layout: c_int,
                 wantq: lapack_int,
@@ -60422,7 +60437,7 @@ pub unsafe fn LAPACKE_ztgexc(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztgexc(
                 matrix_layout: c_int,
                 wantq: lapack_int,
@@ -60544,7 +60559,7 @@ pub unsafe fn LAPACKE_stgsen(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stgsen(
                 matrix_layout: c_int,
                 ijob: lapack_int,
@@ -60680,7 +60695,7 @@ pub unsafe fn LAPACKE_dtgsen(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtgsen(
                 matrix_layout: c_int,
                 ijob: lapack_int,
@@ -60813,7 +60828,7 @@ pub unsafe fn LAPACKE_ctgsen(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctgsen(
                 matrix_layout: c_int,
                 ijob: lapack_int,
@@ -60944,7 +60959,7 @@ pub unsafe fn LAPACKE_ztgsen(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztgsen(
                 matrix_layout: c_int,
                 ijob: lapack_int,
@@ -61087,7 +61102,7 @@ pub unsafe fn LAPACKE_stgsja(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stgsja(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -61238,7 +61253,7 @@ pub unsafe fn LAPACKE_dtgsja(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtgsja(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -61389,7 +61404,7 @@ pub unsafe fn LAPACKE_ctgsja(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctgsja(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -61540,7 +61555,7 @@ pub unsafe fn LAPACKE_ztgsja(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztgsja(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -61670,7 +61685,7 @@ pub unsafe fn LAPACKE_stgsna(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stgsna(
                 matrix_layout: c_int,
                 job: c_char,
@@ -61786,7 +61801,7 @@ pub unsafe fn LAPACKE_dtgsna(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtgsna(
                 matrix_layout: c_int,
                 job: c_char,
@@ -61902,7 +61917,7 @@ pub unsafe fn LAPACKE_ctgsna(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctgsna(
                 matrix_layout: c_int,
                 job: c_char,
@@ -62018,7 +62033,7 @@ pub unsafe fn LAPACKE_ztgsna(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztgsna(
                 matrix_layout: c_int,
                 job: c_char,
@@ -62140,7 +62155,7 @@ pub unsafe fn LAPACKE_stgsyl(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stgsyl(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -62266,7 +62281,7 @@ pub unsafe fn LAPACKE_dtgsyl(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtgsyl(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -62392,7 +62407,7 @@ pub unsafe fn LAPACKE_ctgsyl(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctgsyl(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -62518,7 +62533,7 @@ pub unsafe fn LAPACKE_ztgsyl(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztgsyl(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -62598,7 +62613,7 @@ pub unsafe fn LAPACKE_stpcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stpcon(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -62644,7 +62659,7 @@ pub unsafe fn LAPACKE_dtpcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtpcon(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -62690,7 +62705,7 @@ pub unsafe fn LAPACKE_ctpcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctpcon(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -62736,7 +62751,7 @@ pub unsafe fn LAPACKE_ztpcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztpcon(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -62794,7 +62809,7 @@ pub unsafe fn LAPACKE_stprfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stprfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -62874,7 +62889,7 @@ pub unsafe fn LAPACKE_dtprfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtprfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -62954,7 +62969,7 @@ pub unsafe fn LAPACKE_ctprfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctprfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -63034,7 +63049,7 @@ pub unsafe fn LAPACKE_ztprfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztprfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -63098,7 +63113,7 @@ pub unsafe fn LAPACKE_stptri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stptri(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -63138,7 +63153,7 @@ pub unsafe fn LAPACKE_dtptri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtptri(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -63178,7 +63193,7 @@ pub unsafe fn LAPACKE_ctptri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctptri(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -63218,7 +63233,7 @@ pub unsafe fn LAPACKE_ztptri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztptri(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -63266,7 +63281,7 @@ pub unsafe fn LAPACKE_stptrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stptrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -63318,7 +63333,7 @@ pub unsafe fn LAPACKE_dtptrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtptrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -63370,7 +63385,7 @@ pub unsafe fn LAPACKE_ctptrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctptrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -63422,7 +63437,7 @@ pub unsafe fn LAPACKE_ztptrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztptrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -63468,7 +63483,7 @@ pub unsafe fn LAPACKE_stpttf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stpttf(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -63511,7 +63526,7 @@ pub unsafe fn LAPACKE_dtpttf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtpttf(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -63554,7 +63569,7 @@ pub unsafe fn LAPACKE_ctpttf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctpttf(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -63597,7 +63612,7 @@ pub unsafe fn LAPACKE_ztpttf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztpttf(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -63640,7 +63655,7 @@ pub unsafe fn LAPACKE_stpttr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stpttr(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -63683,7 +63698,7 @@ pub unsafe fn LAPACKE_dtpttr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtpttr(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -63726,7 +63741,7 @@ pub unsafe fn LAPACKE_ctpttr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctpttr(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -63769,7 +63784,7 @@ pub unsafe fn LAPACKE_ztpttr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztpttr(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -63816,7 +63831,7 @@ pub unsafe fn LAPACKE_strcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_strcon(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -63865,7 +63880,7 @@ pub unsafe fn LAPACKE_dtrcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtrcon(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -63914,7 +63929,7 @@ pub unsafe fn LAPACKE_ctrcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctrcon(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -63963,7 +63978,7 @@ pub unsafe fn LAPACKE_ztrcon(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztrcon(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -64022,7 +64037,7 @@ pub unsafe fn LAPACKE_strevc(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_strevc(
                 matrix_layout: c_int,
                 side: c_char,
@@ -64102,7 +64117,7 @@ pub unsafe fn LAPACKE_dtrevc(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtrevc(
                 matrix_layout: c_int,
                 side: c_char,
@@ -64182,7 +64197,7 @@ pub unsafe fn LAPACKE_ctrevc(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctrevc(
                 matrix_layout: c_int,
                 side: c_char,
@@ -64262,7 +64277,7 @@ pub unsafe fn LAPACKE_ztrevc(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztrevc(
                 matrix_layout: c_int,
                 side: c_char,
@@ -64334,7 +64349,7 @@ pub unsafe fn LAPACKE_strexc(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_strexc(
                 matrix_layout: c_int,
                 compq: c_char,
@@ -64386,7 +64401,7 @@ pub unsafe fn LAPACKE_dtrexc(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtrexc(
                 matrix_layout: c_int,
                 compq: c_char,
@@ -64438,7 +64453,7 @@ pub unsafe fn LAPACKE_ctrexc(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctrexc(
                 matrix_layout: c_int,
                 compq: c_char,
@@ -64490,7 +64505,7 @@ pub unsafe fn LAPACKE_ztrexc(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztrexc(
                 matrix_layout: c_int,
                 compq: c_char,
@@ -64552,7 +64567,7 @@ pub unsafe fn LAPACKE_strrfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_strrfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -64636,7 +64651,7 @@ pub unsafe fn LAPACKE_dtrrfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtrrfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -64720,7 +64735,7 @@ pub unsafe fn LAPACKE_ctrrfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctrrfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -64804,7 +64819,7 @@ pub unsafe fn LAPACKE_ztrrfs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztrrfs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -64888,7 +64903,7 @@ pub unsafe fn LAPACKE_strsen(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_strsen(
                 matrix_layout: c_int,
                 job: c_char,
@@ -64957,7 +64972,7 @@ pub unsafe fn LAPACKE_dtrsen(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtrsen(
                 matrix_layout: c_int,
                 job: c_char,
@@ -65024,7 +65039,7 @@ pub unsafe fn LAPACKE_ctrsen(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctrsen(
                 matrix_layout: c_int,
                 job: c_char,
@@ -65090,7 +65105,7 @@ pub unsafe fn LAPACKE_ztrsen(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztrsen(
                 matrix_layout: c_int,
                 job: c_char,
@@ -65162,7 +65177,7 @@ pub unsafe fn LAPACKE_strsna(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_strsna(
                 matrix_layout: c_int,
                 job: c_char,
@@ -65252,7 +65267,7 @@ pub unsafe fn LAPACKE_dtrsna(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtrsna(
                 matrix_layout: c_int,
                 job: c_char,
@@ -65342,7 +65357,7 @@ pub unsafe fn LAPACKE_ctrsna(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctrsna(
                 matrix_layout: c_int,
                 job: c_char,
@@ -65432,7 +65447,7 @@ pub unsafe fn LAPACKE_ztrsna(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztrsna(
                 matrix_layout: c_int,
                 job: c_char,
@@ -65516,7 +65531,7 @@ pub unsafe fn LAPACKE_strsyl(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_strsyl(
                 matrix_layout: c_int,
                 trana: c_char,
@@ -65582,7 +65597,7 @@ pub unsafe fn LAPACKE_dtrsyl(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtrsyl(
                 matrix_layout: c_int,
                 trana: c_char,
@@ -65648,7 +65663,7 @@ pub unsafe fn LAPACKE_ctrsyl(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctrsyl(
                 matrix_layout: c_int,
                 trana: c_char,
@@ -65714,7 +65729,7 @@ pub unsafe fn LAPACKE_ztrsyl(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztrsyl(
                 matrix_layout: c_int,
                 trana: c_char,
@@ -65780,7 +65795,7 @@ pub unsafe fn LAPACKE_strsyl3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_strsyl3(
                 matrix_layout: c_int,
                 trana: c_char,
@@ -65846,7 +65861,7 @@ pub unsafe fn LAPACKE_dtrsyl3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtrsyl3(
                 matrix_layout: c_int,
                 trana: c_char,
@@ -65912,7 +65927,7 @@ pub unsafe fn LAPACKE_ztrsyl3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztrsyl3(
                 matrix_layout: c_int,
                 trana: c_char,
@@ -65964,7 +65979,7 @@ pub unsafe fn LAPACKE_strtri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_strtri(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -66007,7 +66022,7 @@ pub unsafe fn LAPACKE_dtrtri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtrtri(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -66050,7 +66065,7 @@ pub unsafe fn LAPACKE_ctrtri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctrtri(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -66093,7 +66108,7 @@ pub unsafe fn LAPACKE_ztrtri(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztrtri(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -66144,7 +66159,7 @@ pub unsafe fn LAPACKE_strtrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_strtrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -66199,7 +66214,7 @@ pub unsafe fn LAPACKE_dtrtrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtrtrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -66254,7 +66269,7 @@ pub unsafe fn LAPACKE_ctrtrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctrtrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -66309,7 +66324,7 @@ pub unsafe fn LAPACKE_ztrtrs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztrtrs(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -66358,7 +66373,7 @@ pub unsafe fn LAPACKE_strttf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_strttf(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -66404,7 +66419,7 @@ pub unsafe fn LAPACKE_dtrttf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtrttf(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -66450,7 +66465,7 @@ pub unsafe fn LAPACKE_ctrttf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctrttf(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -66496,7 +66511,7 @@ pub unsafe fn LAPACKE_ztrttf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztrttf(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -66540,7 +66555,7 @@ pub unsafe fn LAPACKE_strttp(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_strttp(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -66583,7 +66598,7 @@ pub unsafe fn LAPACKE_dtrttp(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtrttp(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -66626,7 +66641,7 @@ pub unsafe fn LAPACKE_ctrttp(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctrttp(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -66669,7 +66684,7 @@ pub unsafe fn LAPACKE_ztrttp(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztrttp(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -66712,7 +66727,7 @@ pub unsafe fn LAPACKE_stzrzf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stzrzf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -66755,7 +66770,7 @@ pub unsafe fn LAPACKE_dtzrzf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtzrzf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -66798,7 +66813,7 @@ pub unsafe fn LAPACKE_ctzrzf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctzrzf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -66841,7 +66856,7 @@ pub unsafe fn LAPACKE_ztzrzf(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztzrzf(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -66888,7 +66903,7 @@ pub unsafe fn LAPACKE_cungbr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cungbr(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -66937,7 +66952,7 @@ pub unsafe fn LAPACKE_zungbr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zungbr(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -66984,7 +66999,7 @@ pub unsafe fn LAPACKE_cunghr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cunghr(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -67030,7 +67045,7 @@ pub unsafe fn LAPACKE_zunghr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zunghr(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -67076,7 +67091,7 @@ pub unsafe fn LAPACKE_cunglq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cunglq(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -67122,7 +67137,7 @@ pub unsafe fn LAPACKE_zunglq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zunglq(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -67168,7 +67183,7 @@ pub unsafe fn LAPACKE_cungql(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cungql(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -67214,7 +67229,7 @@ pub unsafe fn LAPACKE_zungql(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zungql(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -67260,7 +67275,7 @@ pub unsafe fn LAPACKE_cungqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cungqr(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -67306,7 +67321,7 @@ pub unsafe fn LAPACKE_zungqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zungqr(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -67352,7 +67367,7 @@ pub unsafe fn LAPACKE_cungrq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cungrq(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -67398,7 +67413,7 @@ pub unsafe fn LAPACKE_zungrq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zungrq(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -67442,7 +67457,7 @@ pub unsafe fn LAPACKE_cungtr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cungtr(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -67485,7 +67500,7 @@ pub unsafe fn LAPACKE_zungtr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zungtr(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -67534,7 +67549,7 @@ pub unsafe fn LAPACKE_cungtsqr_row(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cungtsqr_row(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -67586,7 +67601,7 @@ pub unsafe fn LAPACKE_zungtsqr_row(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zungtsqr_row(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -67644,7 +67659,7 @@ pub unsafe fn LAPACKE_cunmbr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cunmbr(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -67705,7 +67720,7 @@ pub unsafe fn LAPACKE_zunmbr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zunmbr(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -67766,7 +67781,7 @@ pub unsafe fn LAPACKE_cunmhr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cunmhr(
                 matrix_layout: c_int,
                 side: c_char,
@@ -67827,7 +67842,7 @@ pub unsafe fn LAPACKE_zunmhr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zunmhr(
                 matrix_layout: c_int,
                 side: c_char,
@@ -67886,7 +67901,7 @@ pub unsafe fn LAPACKE_cunmlq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cunmlq(
                 matrix_layout: c_int,
                 side: c_char,
@@ -67944,7 +67959,7 @@ pub unsafe fn LAPACKE_zunmlq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zunmlq(
                 matrix_layout: c_int,
                 side: c_char,
@@ -68002,7 +68017,7 @@ pub unsafe fn LAPACKE_cunmql(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cunmql(
                 matrix_layout: c_int,
                 side: c_char,
@@ -68060,7 +68075,7 @@ pub unsafe fn LAPACKE_zunmql(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zunmql(
                 matrix_layout: c_int,
                 side: c_char,
@@ -68118,7 +68133,7 @@ pub unsafe fn LAPACKE_cunmqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cunmqr(
                 matrix_layout: c_int,
                 side: c_char,
@@ -68176,7 +68191,7 @@ pub unsafe fn LAPACKE_zunmqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zunmqr(
                 matrix_layout: c_int,
                 side: c_char,
@@ -68234,7 +68249,7 @@ pub unsafe fn LAPACKE_cunmrq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cunmrq(
                 matrix_layout: c_int,
                 side: c_char,
@@ -68292,7 +68307,7 @@ pub unsafe fn LAPACKE_zunmrq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zunmrq(
                 matrix_layout: c_int,
                 side: c_char,
@@ -68352,7 +68367,7 @@ pub unsafe fn LAPACKE_cunmrz(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cunmrz(
                 matrix_layout: c_int,
                 side: c_char,
@@ -68413,7 +68428,7 @@ pub unsafe fn LAPACKE_zunmrz(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zunmrz(
                 matrix_layout: c_int,
                 side: c_char,
@@ -68472,7 +68487,7 @@ pub unsafe fn LAPACKE_cunmtr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cunmtr(
                 matrix_layout: c_int,
                 side: c_char,
@@ -68530,7 +68545,7 @@ pub unsafe fn LAPACKE_zunmtr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zunmtr(
                 matrix_layout: c_int,
                 side: c_char,
@@ -68580,7 +68595,7 @@ pub unsafe fn LAPACKE_cupgtr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cupgtr(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -68626,7 +68641,7 @@ pub unsafe fn LAPACKE_zupgtr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zupgtr(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -68678,7 +68693,7 @@ pub unsafe fn LAPACKE_cupmtr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cupmtr(
                 matrix_layout: c_int,
                 side: c_char,
@@ -68733,7 +68748,7 @@ pub unsafe fn LAPACKE_zupmtr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zupmtr(
                 matrix_layout: c_int,
                 side: c_char,
@@ -68796,7 +68811,7 @@ pub unsafe fn LAPACKE_sbdsdc_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sbdsdc_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -68880,7 +68895,7 @@ pub unsafe fn LAPACKE_dbdsdc_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dbdsdc_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -68990,7 +69005,7 @@ pub unsafe fn LAPACKE_sbdsvdx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sbdsvdx_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -69106,7 +69121,7 @@ pub unsafe fn LAPACKE_dbdsvdx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dbdsvdx_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -69198,7 +69213,7 @@ pub unsafe fn LAPACKE_sbdsqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sbdsqr_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -69286,7 +69301,7 @@ pub unsafe fn LAPACKE_dbdsqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dbdsqr_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -69374,7 +69389,7 @@ pub unsafe fn LAPACKE_cbdsqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cbdsqr_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -69462,7 +69477,7 @@ pub unsafe fn LAPACKE_zbdsqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zbdsqr_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -69530,7 +69545,7 @@ pub unsafe fn LAPACKE_sdisna_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sdisna_work(
                 job: c_char,
                 m: lapack_int,
@@ -69570,7 +69585,7 @@ pub unsafe fn LAPACKE_ddisna_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ddisna_work(
                 job: c_char,
                 m: lapack_int,
@@ -69657,7 +69672,7 @@ pub unsafe fn LAPACKE_sgbbrd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgbbrd_work(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -69778,7 +69793,7 @@ pub unsafe fn LAPACKE_dgbbrd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgbbrd_work(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -69902,7 +69917,7 @@ pub unsafe fn LAPACKE_cgbbrd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgbbrd_work(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -70028,7 +70043,7 @@ pub unsafe fn LAPACKE_zgbbrd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgbbrd_work(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -70118,7 +70133,7 @@ pub unsafe fn LAPACKE_sgbcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgbcon_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -70194,7 +70209,7 @@ pub unsafe fn LAPACKE_dgbcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgbcon_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -70270,7 +70285,7 @@ pub unsafe fn LAPACKE_cgbcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgbcon_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -70346,7 +70361,7 @@ pub unsafe fn LAPACKE_zgbcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgbcon_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -70422,7 +70437,7 @@ pub unsafe fn LAPACKE_sgbequ_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgbequ_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -70485,7 +70500,7 @@ pub unsafe fn LAPACKE_dgbequ_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgbequ_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -70548,7 +70563,7 @@ pub unsafe fn LAPACKE_cgbequ_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgbequ_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -70611,7 +70626,7 @@ pub unsafe fn LAPACKE_zgbequ_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgbequ_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -70674,7 +70689,7 @@ pub unsafe fn LAPACKE_sgbequb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgbequb_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -70737,7 +70752,7 @@ pub unsafe fn LAPACKE_dgbequb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgbequb_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -70800,7 +70815,7 @@ pub unsafe fn LAPACKE_cgbequb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgbequb_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -70863,7 +70878,7 @@ pub unsafe fn LAPACKE_zgbequb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgbequb_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -70962,7 +70977,7 @@ pub unsafe fn LAPACKE_sgbrfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgbrfs_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -71088,7 +71103,7 @@ pub unsafe fn LAPACKE_dgbrfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgbrfs_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -71214,7 +71229,7 @@ pub unsafe fn LAPACKE_cgbrfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgbrfs_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -71340,7 +71355,7 @@ pub unsafe fn LAPACKE_zgbrfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgbrfs_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -71490,7 +71505,7 @@ pub unsafe fn LAPACKE_sgbrfsx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgbrfsx_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -71656,7 +71671,7 @@ pub unsafe fn LAPACKE_dgbrfsx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgbrfsx_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -71822,7 +71837,7 @@ pub unsafe fn LAPACKE_cgbrfsx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgbrfsx_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -71988,7 +72003,7 @@ pub unsafe fn LAPACKE_zgbrfsx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgbrfsx_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -72090,7 +72105,7 @@ pub unsafe fn LAPACKE_sgbsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgbsv_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -72145,7 +72160,7 @@ pub unsafe fn LAPACKE_dgbsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgbsv_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -72200,7 +72215,7 @@ pub unsafe fn LAPACKE_cgbsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgbsv_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -72255,7 +72270,7 @@ pub unsafe fn LAPACKE_zgbsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgbsv_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -72365,7 +72380,7 @@ pub unsafe fn LAPACKE_sgbsvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgbsvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -72516,7 +72531,7 @@ pub unsafe fn LAPACKE_dgbsvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgbsvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -72667,7 +72682,7 @@ pub unsafe fn LAPACKE_cgbsvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgbsvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -72818,7 +72833,7 @@ pub unsafe fn LAPACKE_zgbsvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgbsvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -72984,7 +72999,7 @@ pub unsafe fn LAPACKE_sgbsvxx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgbsvxx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -73160,7 +73175,7 @@ pub unsafe fn LAPACKE_dgbsvxx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgbsvxx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -73336,7 +73351,7 @@ pub unsafe fn LAPACKE_cgbsvxx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgbsvxx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -73512,7 +73527,7 @@ pub unsafe fn LAPACKE_zgbsvxx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgbsvxx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -73614,7 +73629,7 @@ pub unsafe fn LAPACKE_sgbtrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgbtrf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -73663,7 +73678,7 @@ pub unsafe fn LAPACKE_dgbtrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgbtrf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -73712,7 +73727,7 @@ pub unsafe fn LAPACKE_cgbtrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgbtrf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -73761,7 +73776,7 @@ pub unsafe fn LAPACKE_zgbtrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgbtrf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -73816,7 +73831,7 @@ pub unsafe fn LAPACKE_sgbtrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgbtrs_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -73876,7 +73891,7 @@ pub unsafe fn LAPACKE_dgbtrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgbtrs_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -73936,7 +73951,7 @@ pub unsafe fn LAPACKE_cgbtrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgbtrs_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -73996,7 +74011,7 @@ pub unsafe fn LAPACKE_zgbtrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgbtrs_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -74054,7 +74069,7 @@ pub unsafe fn LAPACKE_sgebak_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgebak_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -74109,7 +74124,7 @@ pub unsafe fn LAPACKE_dgebak_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgebak_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -74164,7 +74179,7 @@ pub unsafe fn LAPACKE_cgebak_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgebak_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -74219,7 +74234,7 @@ pub unsafe fn LAPACKE_zgebak_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgebak_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -74270,7 +74285,7 @@ pub unsafe fn LAPACKE_sgebal_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgebal_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -74319,7 +74334,7 @@ pub unsafe fn LAPACKE_dgebal_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgebal_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -74368,7 +74383,7 @@ pub unsafe fn LAPACKE_cgebal_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgebal_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -74417,7 +74432,7 @@ pub unsafe fn LAPACKE_zgebal_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgebal_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -74472,7 +74487,7 @@ pub unsafe fn LAPACKE_sgebrd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgebrd_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -74530,7 +74545,7 @@ pub unsafe fn LAPACKE_dgebrd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgebrd_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -74588,7 +74603,7 @@ pub unsafe fn LAPACKE_cgebrd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgebrd_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -74646,7 +74661,7 @@ pub unsafe fn LAPACKE_zgebrd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgebrd_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -74700,7 +74715,7 @@ pub unsafe fn LAPACKE_sgecon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgecon_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -74752,7 +74767,7 @@ pub unsafe fn LAPACKE_dgecon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgecon_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -74804,7 +74819,7 @@ pub unsafe fn LAPACKE_cgecon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgecon_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -74856,7 +74871,7 @@ pub unsafe fn LAPACKE_zgecon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgecon_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -74910,7 +74925,7 @@ pub unsafe fn LAPACKE_sgeequ_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeequ_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -74965,7 +74980,7 @@ pub unsafe fn LAPACKE_dgeequ_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeequ_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -75020,7 +75035,7 @@ pub unsafe fn LAPACKE_cgeequ_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeequ_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -75075,7 +75090,7 @@ pub unsafe fn LAPACKE_zgeequ_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeequ_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -75130,7 +75145,7 @@ pub unsafe fn LAPACKE_sgeequb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeequb_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -75185,7 +75200,7 @@ pub unsafe fn LAPACKE_dgeequb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeequb_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -75240,7 +75255,7 @@ pub unsafe fn LAPACKE_cgeequb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeequb_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -75295,7 +75310,7 @@ pub unsafe fn LAPACKE_zgeequb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeequb_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -75378,7 +75393,7 @@ pub unsafe fn LAPACKE_sgees_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgees_work(
                 matrix_layout: c_int,
                 jobvs: c_char,
@@ -75484,7 +75499,7 @@ pub unsafe fn LAPACKE_dgees_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgees_work(
                 matrix_layout: c_int,
                 jobvs: c_char,
@@ -75590,7 +75605,7 @@ pub unsafe fn LAPACKE_cgees_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgees_work(
                 matrix_layout: c_int,
                 jobvs: c_char,
@@ -75696,7 +75711,7 @@ pub unsafe fn LAPACKE_zgees_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgees_work(
                 matrix_layout: c_int,
                 jobvs: c_char,
@@ -75817,7 +75832,7 @@ pub unsafe fn LAPACKE_sgeesx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeesx_work(
                 matrix_layout: c_int,
                 jobvs: c_char,
@@ -75948,7 +75963,7 @@ pub unsafe fn LAPACKE_dgeesx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeesx_work(
                 matrix_layout: c_int,
                 jobvs: c_char,
@@ -76073,7 +76088,7 @@ pub unsafe fn LAPACKE_cgeesx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeesx_work(
                 matrix_layout: c_int,
                 jobvs: c_char,
@@ -76194,7 +76209,7 @@ pub unsafe fn LAPACKE_zgeesx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeesx_work(
                 matrix_layout: c_int,
                 jobvs: c_char,
@@ -76288,7 +76303,7 @@ pub unsafe fn LAPACKE_sgeev_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeev_work(
                 matrix_layout: c_int,
                 jobvl: c_char,
@@ -76374,7 +76389,7 @@ pub unsafe fn LAPACKE_dgeev_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeev_work(
                 matrix_layout: c_int,
                 jobvl: c_char,
@@ -76460,7 +76475,7 @@ pub unsafe fn LAPACKE_cgeev_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeev_work(
                 matrix_layout: c_int,
                 jobvl: c_char,
@@ -76546,7 +76561,7 @@ pub unsafe fn LAPACKE_zgeev_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeev_work(
                 matrix_layout: c_int,
                 jobvl: c_char,
@@ -76674,7 +76689,7 @@ pub unsafe fn LAPACKE_sgeevx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeevx_work(
                 matrix_layout: c_int,
                 balanc: c_char,
@@ -76820,7 +76835,7 @@ pub unsafe fn LAPACKE_dgeevx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeevx_work(
                 matrix_layout: c_int,
                 balanc: c_char,
@@ -76963,7 +76978,7 @@ pub unsafe fn LAPACKE_cgeevx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeevx_work(
                 matrix_layout: c_int,
                 balanc: c_char,
@@ -77104,7 +77119,7 @@ pub unsafe fn LAPACKE_zgeevx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeevx_work(
                 matrix_layout: c_int,
                 balanc: c_char,
@@ -77194,7 +77209,7 @@ pub unsafe fn LAPACKE_sgehrd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgehrd_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -77246,7 +77261,7 @@ pub unsafe fn LAPACKE_dgehrd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgehrd_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -77298,7 +77313,7 @@ pub unsafe fn LAPACKE_cgehrd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgehrd_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -77350,7 +77365,7 @@ pub unsafe fn LAPACKE_zgehrd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgehrd_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -77444,7 +77459,7 @@ pub unsafe fn LAPACKE_sgejsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgejsv_work(
                 matrix_layout: c_int,
                 joba: c_char,
@@ -77570,7 +77585,7 @@ pub unsafe fn LAPACKE_dgejsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgejsv_work(
                 matrix_layout: c_int,
                 joba: c_char,
@@ -77702,7 +77717,7 @@ pub unsafe fn LAPACKE_cgejsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgejsv_work(
                 matrix_layout: c_int,
                 joba: c_char,
@@ -77838,7 +77853,7 @@ pub unsafe fn LAPACKE_zgejsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgejsv_work(
                 matrix_layout: c_int,
                 joba: c_char,
@@ -77922,7 +77937,7 @@ pub unsafe fn LAPACKE_sgelq2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgelq2_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -77968,7 +77983,7 @@ pub unsafe fn LAPACKE_dgelq2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgelq2_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -78014,7 +78029,7 @@ pub unsafe fn LAPACKE_cgelq2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgelq2_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -78060,7 +78075,7 @@ pub unsafe fn LAPACKE_zgelq2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgelq2_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -78108,7 +78123,7 @@ pub unsafe fn LAPACKE_sgelqf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgelqf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -78157,7 +78172,7 @@ pub unsafe fn LAPACKE_dgelqf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgelqf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -78206,7 +78221,7 @@ pub unsafe fn LAPACKE_cgelqf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgelqf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -78255,7 +78270,7 @@ pub unsafe fn LAPACKE_zgelqf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgelqf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -78310,7 +78325,7 @@ pub unsafe fn LAPACKE_sgels_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgels_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -78368,7 +78383,7 @@ pub unsafe fn LAPACKE_dgels_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgels_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -78426,7 +78441,7 @@ pub unsafe fn LAPACKE_cgels_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgels_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -78484,7 +78499,7 @@ pub unsafe fn LAPACKE_zgels_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgels_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -78548,7 +78563,7 @@ pub unsafe fn LAPACKE_sgelsd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgelsd_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -78632,7 +78647,7 @@ pub unsafe fn LAPACKE_dgelsd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgelsd_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -78720,7 +78735,7 @@ pub unsafe fn LAPACKE_cgelsd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgelsd_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -78810,7 +78825,7 @@ pub unsafe fn LAPACKE_zgelsd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgelsd_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -78894,7 +78909,7 @@ pub unsafe fn LAPACKE_sgelss_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgelss_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -78974,7 +78989,7 @@ pub unsafe fn LAPACKE_dgelss_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgelss_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -79056,7 +79071,7 @@ pub unsafe fn LAPACKE_cgelss_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgelss_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -79140,7 +79155,7 @@ pub unsafe fn LAPACKE_zgelss_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgelss_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -79222,7 +79237,7 @@ pub unsafe fn LAPACKE_sgelsy_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgelsy_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -79302,7 +79317,7 @@ pub unsafe fn LAPACKE_dgelsy_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgelsy_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -79386,7 +79401,7 @@ pub unsafe fn LAPACKE_cgelsy_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgelsy_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -79472,7 +79487,7 @@ pub unsafe fn LAPACKE_zgelsy_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgelsy_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -79544,7 +79559,7 @@ pub unsafe fn LAPACKE_sgeqlf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeqlf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -79593,7 +79608,7 @@ pub unsafe fn LAPACKE_dgeqlf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeqlf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -79642,7 +79657,7 @@ pub unsafe fn LAPACKE_cgeqlf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeqlf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -79691,7 +79706,7 @@ pub unsafe fn LAPACKE_zgeqlf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeqlf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -79742,7 +79757,7 @@ pub unsafe fn LAPACKE_sgeqp3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeqp3_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -79794,7 +79809,7 @@ pub unsafe fn LAPACKE_dgeqp3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeqp3_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -79848,7 +79863,7 @@ pub unsafe fn LAPACKE_cgeqp3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeqp3_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -79903,7 +79918,7 @@ pub unsafe fn LAPACKE_zgeqp3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeqp3_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -79954,7 +79969,7 @@ pub unsafe fn LAPACKE_sgeqpf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeqpf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -80003,7 +80018,7 @@ pub unsafe fn LAPACKE_dgeqpf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeqpf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -80054,7 +80069,7 @@ pub unsafe fn LAPACKE_cgeqpf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeqpf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -80106,7 +80121,7 @@ pub unsafe fn LAPACKE_zgeqpf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeqpf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -80154,7 +80169,7 @@ pub unsafe fn LAPACKE_sgeqr2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeqr2_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -80200,7 +80215,7 @@ pub unsafe fn LAPACKE_dgeqr2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeqr2_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -80246,7 +80261,7 @@ pub unsafe fn LAPACKE_cgeqr2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeqr2_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -80292,7 +80307,7 @@ pub unsafe fn LAPACKE_zgeqr2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeqr2_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -80340,7 +80355,7 @@ pub unsafe fn LAPACKE_sgeqrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeqrf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -80389,7 +80404,7 @@ pub unsafe fn LAPACKE_dgeqrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeqrf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -80438,7 +80453,7 @@ pub unsafe fn LAPACKE_cgeqrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeqrf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -80487,7 +80502,7 @@ pub unsafe fn LAPACKE_zgeqrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeqrf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -80536,7 +80551,7 @@ pub unsafe fn LAPACKE_sgeqrfp_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeqrfp_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -80585,7 +80600,7 @@ pub unsafe fn LAPACKE_dgeqrfp_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeqrfp_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -80634,7 +80649,7 @@ pub unsafe fn LAPACKE_cgeqrfp_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeqrfp_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -80683,7 +80698,7 @@ pub unsafe fn LAPACKE_zgeqrfp_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeqrfp_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -80770,7 +80785,7 @@ pub unsafe fn LAPACKE_sgerfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgerfs_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -80886,7 +80901,7 @@ pub unsafe fn LAPACKE_dgerfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgerfs_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -81002,7 +81017,7 @@ pub unsafe fn LAPACKE_cgerfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgerfs_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -81118,7 +81133,7 @@ pub unsafe fn LAPACKE_zgerfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgerfs_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -81258,7 +81273,7 @@ pub unsafe fn LAPACKE_sgerfsx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgerfsx_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -81414,7 +81429,7 @@ pub unsafe fn LAPACKE_dgerfsx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgerfsx_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -81570,7 +81585,7 @@ pub unsafe fn LAPACKE_cgerfsx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgerfsx_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -81726,7 +81741,7 @@ pub unsafe fn LAPACKE_zgerfsx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgerfsx_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -81820,7 +81835,7 @@ pub unsafe fn LAPACKE_sgerqf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgerqf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -81869,7 +81884,7 @@ pub unsafe fn LAPACKE_dgerqf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgerqf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -81918,7 +81933,7 @@ pub unsafe fn LAPACKE_cgerqf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgerqf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -81967,7 +81982,7 @@ pub unsafe fn LAPACKE_zgerqf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgerqf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -82028,7 +82043,7 @@ pub unsafe fn LAPACKE_sgesdd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgesdd_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -82112,7 +82127,7 @@ pub unsafe fn LAPACKE_dgesdd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgesdd_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -82200,7 +82215,7 @@ pub unsafe fn LAPACKE_cgesdd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgesdd_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -82290,7 +82305,7 @@ pub unsafe fn LAPACKE_zgesdd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgesdd_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -82441,7 +82456,7 @@ pub unsafe fn LAPACKE_sgedmd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgedmd_work(
                 matrix_layout: c_int,
                 jobs: c_char,
@@ -82622,7 +82637,7 @@ pub unsafe fn LAPACKE_dgedmd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgedmd_work(
                 matrix_layout: c_int,
                 jobs: c_char,
@@ -82806,7 +82821,7 @@ pub unsafe fn LAPACKE_cgedmd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgedmd_work(
                 matrix_layout: c_int,
                 jobs: c_char,
@@ -82992,7 +83007,7 @@ pub unsafe fn LAPACKE_zgedmd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgedmd_work(
                 matrix_layout: c_int,
                 jobs: c_char,
@@ -83187,7 +83202,7 @@ pub unsafe fn LAPACKE_sgedmdq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgedmdq_work(
                 matrix_layout: c_int,
                 jobs: c_char,
@@ -83388,7 +83403,7 @@ pub unsafe fn LAPACKE_dgedmdq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgedmdq_work(
                 matrix_layout: c_int,
                 jobs: c_char,
@@ -83592,7 +83607,7 @@ pub unsafe fn LAPACKE_cgedmdq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgedmdq_work(
                 matrix_layout: c_int,
                 jobs: c_char,
@@ -83798,7 +83813,7 @@ pub unsafe fn LAPACKE_zgedmdq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgedmdq_work(
                 matrix_layout: c_int,
                 jobs: c_char,
@@ -83912,7 +83927,7 @@ pub unsafe fn LAPACKE_sgesv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgesv_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -83961,7 +83976,7 @@ pub unsafe fn LAPACKE_dgesv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgesv_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -84010,7 +84025,7 @@ pub unsafe fn LAPACKE_cgesv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgesv_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -84059,7 +84074,7 @@ pub unsafe fn LAPACKE_zgesv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgesv_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -84118,7 +84133,7 @@ pub unsafe fn LAPACKE_dsgesv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsgesv_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -84202,7 +84217,7 @@ pub unsafe fn LAPACKE_zcgesv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zcgesv_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -84286,7 +84301,7 @@ pub unsafe fn LAPACKE_sgesvd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgesvd_work(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -84370,7 +84385,7 @@ pub unsafe fn LAPACKE_dgesvd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgesvd_work(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -84458,7 +84473,7 @@ pub unsafe fn LAPACKE_cgesvd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgesvd_work(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -84548,7 +84563,7 @@ pub unsafe fn LAPACKE_zgesvd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgesvd_work(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -84672,7 +84687,7 @@ pub unsafe fn LAPACKE_sgesvdx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgesvdx_work(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -84808,7 +84823,7 @@ pub unsafe fn LAPACKE_dgesvdx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgesvdx_work(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -84947,7 +84962,7 @@ pub unsafe fn LAPACKE_cgesvdx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgesvdx_work(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -85088,7 +85103,7 @@ pub unsafe fn LAPACKE_zgesvdx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgesvdx_work(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -85229,7 +85244,7 @@ pub unsafe fn LAPACKE_sgesvdq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgesvdq_work(
                 matrix_layout: c_int,
                 joba: c_char,
@@ -85370,7 +85385,7 @@ pub unsafe fn LAPACKE_dgesvdq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgesvdq_work(
                 matrix_layout: c_int,
                 joba: c_char,
@@ -85511,7 +85526,7 @@ pub unsafe fn LAPACKE_cgesvdq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgesvdq_work(
                 matrix_layout: c_int,
                 joba: c_char,
@@ -85652,7 +85667,7 @@ pub unsafe fn LAPACKE_zgesvdq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgesvdq_work(
                 matrix_layout: c_int,
                 joba: c_char,
@@ -85752,7 +85767,7 @@ pub unsafe fn LAPACKE_sgesvj_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgesvj_work(
                 matrix_layout: c_int,
                 joba: c_char,
@@ -85836,7 +85851,7 @@ pub unsafe fn LAPACKE_dgesvj_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgesvj_work(
                 matrix_layout: c_int,
                 joba: c_char,
@@ -85943,7 +85958,7 @@ pub unsafe fn LAPACKE_cgesvj_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgesvj_work(
                 matrix_layout: c_int,
                 joba: c_char,
@@ -86054,7 +86069,7 @@ pub unsafe fn LAPACKE_zgesvj_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgesvj_work(
                 matrix_layout: c_int,
                 joba: c_char,
@@ -86183,7 +86198,7 @@ pub unsafe fn LAPACKE_sgesvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgesvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -86324,7 +86339,7 @@ pub unsafe fn LAPACKE_dgesvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgesvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -86465,7 +86480,7 @@ pub unsafe fn LAPACKE_cgesvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgesvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -86606,7 +86621,7 @@ pub unsafe fn LAPACKE_zgesvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgesvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -86762,7 +86777,7 @@ pub unsafe fn LAPACKE_sgesvxx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgesvxx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -86928,7 +86943,7 @@ pub unsafe fn LAPACKE_dgesvxx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgesvxx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -87094,7 +87109,7 @@ pub unsafe fn LAPACKE_cgesvxx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgesvxx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -87260,7 +87275,7 @@ pub unsafe fn LAPACKE_zgesvxx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgesvxx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -87354,7 +87369,7 @@ pub unsafe fn LAPACKE_sgetf2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgetf2_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -87397,7 +87412,7 @@ pub unsafe fn LAPACKE_dgetf2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgetf2_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -87440,7 +87455,7 @@ pub unsafe fn LAPACKE_cgetf2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgetf2_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -87483,7 +87498,7 @@ pub unsafe fn LAPACKE_zgetf2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgetf2_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -87526,7 +87541,7 @@ pub unsafe fn LAPACKE_sgetrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgetrf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -87569,7 +87584,7 @@ pub unsafe fn LAPACKE_dgetrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgetrf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -87612,7 +87627,7 @@ pub unsafe fn LAPACKE_cgetrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgetrf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -87655,7 +87670,7 @@ pub unsafe fn LAPACKE_zgetrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgetrf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -87698,7 +87713,7 @@ pub unsafe fn LAPACKE_sgetrf2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgetrf2_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -87741,7 +87756,7 @@ pub unsafe fn LAPACKE_dgetrf2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgetrf2_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -87784,7 +87799,7 @@ pub unsafe fn LAPACKE_cgetrf2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgetrf2_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -87827,7 +87842,7 @@ pub unsafe fn LAPACKE_zgetrf2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgetrf2_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -87872,7 +87887,7 @@ pub unsafe fn LAPACKE_sgetri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgetri_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -87918,7 +87933,7 @@ pub unsafe fn LAPACKE_dgetri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgetri_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -87964,7 +87979,7 @@ pub unsafe fn LAPACKE_cgetri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgetri_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -88010,7 +88025,7 @@ pub unsafe fn LAPACKE_zgetri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgetri_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -88060,7 +88075,7 @@ pub unsafe fn LAPACKE_sgetrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgetrs_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -88112,7 +88127,7 @@ pub unsafe fn LAPACKE_dgetrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgetrs_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -88164,7 +88179,7 @@ pub unsafe fn LAPACKE_cgetrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgetrs_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -88216,7 +88231,7 @@ pub unsafe fn LAPACKE_zgetrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgetrs_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -88272,7 +88287,7 @@ pub unsafe fn LAPACKE_sggbak_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sggbak_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -88332,7 +88347,7 @@ pub unsafe fn LAPACKE_dggbak_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dggbak_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -88392,7 +88407,7 @@ pub unsafe fn LAPACKE_cggbak_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cggbak_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -88452,7 +88467,7 @@ pub unsafe fn LAPACKE_zggbak_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zggbak_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -88514,7 +88529,7 @@ pub unsafe fn LAPACKE_sggbal_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sggbal_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -88590,7 +88605,7 @@ pub unsafe fn LAPACKE_dggbal_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dggbal_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -88666,7 +88681,7 @@ pub unsafe fn LAPACKE_cggbal_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cggbal_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -88742,7 +88757,7 @@ pub unsafe fn LAPACKE_zggbal_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zggbal_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -88860,7 +88875,7 @@ pub unsafe fn LAPACKE_sgges_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgges_work(
                 matrix_layout: c_int,
                 jobvsl: c_char,
@@ -88996,7 +89011,7 @@ pub unsafe fn LAPACKE_dgges_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgges_work(
                 matrix_layout: c_int,
                 jobvsl: c_char,
@@ -89132,7 +89147,7 @@ pub unsafe fn LAPACKE_cgges_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgges_work(
                 matrix_layout: c_int,
                 jobvsl: c_char,
@@ -89268,7 +89283,7 @@ pub unsafe fn LAPACKE_zgges_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgges_work(
                 matrix_layout: c_int,
                 jobvsl: c_char,
@@ -89404,7 +89419,7 @@ pub unsafe fn LAPACKE_sgges3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgges3_work(
                 matrix_layout: c_int,
                 jobvsl: c_char,
@@ -89540,7 +89555,7 @@ pub unsafe fn LAPACKE_dgges3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgges3_work(
                 matrix_layout: c_int,
                 jobvsl: c_char,
@@ -89676,7 +89691,7 @@ pub unsafe fn LAPACKE_cgges3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgges3_work(
                 matrix_layout: c_int,
                 jobvsl: c_char,
@@ -89812,7 +89827,7 @@ pub unsafe fn LAPACKE_zgges3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgges3_work(
                 matrix_layout: c_int,
                 jobvsl: c_char,
@@ -89963,7 +89978,7 @@ pub unsafe fn LAPACKE_sggesx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sggesx_work(
                 matrix_layout: c_int,
                 jobvsl: c_char,
@@ -90124,7 +90139,7 @@ pub unsafe fn LAPACKE_dggesx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dggesx_work(
                 matrix_layout: c_int,
                 jobvsl: c_char,
@@ -90285,7 +90300,7 @@ pub unsafe fn LAPACKE_cggesx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cggesx_work(
                 matrix_layout: c_int,
                 jobvsl: c_char,
@@ -90446,7 +90461,7 @@ pub unsafe fn LAPACKE_zggesx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zggesx_work(
                 matrix_layout: c_int,
                 jobvsl: c_char,
@@ -90580,7 +90595,7 @@ pub unsafe fn LAPACKE_sggev_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sggev_work(
                 matrix_layout: c_int,
                 jobvl: c_char,
@@ -90696,7 +90711,7 @@ pub unsafe fn LAPACKE_dggev_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dggev_work(
                 matrix_layout: c_int,
                 jobvl: c_char,
@@ -90812,7 +90827,7 @@ pub unsafe fn LAPACKE_cggev_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cggev_work(
                 matrix_layout: c_int,
                 jobvl: c_char,
@@ -90928,7 +90943,7 @@ pub unsafe fn LAPACKE_zggev_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zggev_work(
                 matrix_layout: c_int,
                 jobvl: c_char,
@@ -91044,7 +91059,7 @@ pub unsafe fn LAPACKE_sggev3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sggev3_work(
                 matrix_layout: c_int,
                 jobvl: c_char,
@@ -91160,7 +91175,7 @@ pub unsafe fn LAPACKE_dggev3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dggev3_work(
                 matrix_layout: c_int,
                 jobvl: c_char,
@@ -91276,7 +91291,7 @@ pub unsafe fn LAPACKE_cggev3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cggev3_work(
                 matrix_layout: c_int,
                 jobvl: c_char,
@@ -91392,7 +91407,7 @@ pub unsafe fn LAPACKE_zggev3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zggev3_work(
                 matrix_layout: c_int,
                 jobvl: c_char,
@@ -91544,7 +91559,7 @@ pub unsafe fn LAPACKE_sggevx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sggevx_work(
                 matrix_layout: c_int,
                 balanc: c_char,
@@ -91720,7 +91735,7 @@ pub unsafe fn LAPACKE_dggevx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dggevx_work(
                 matrix_layout: c_int,
                 balanc: c_char,
@@ -91896,7 +91911,7 @@ pub unsafe fn LAPACKE_cggevx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cggevx_work(
                 matrix_layout: c_int,
                 balanc: c_char,
@@ -92072,7 +92087,7 @@ pub unsafe fn LAPACKE_zggevx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zggevx_work(
                 matrix_layout: c_int,
                 balanc: c_char,
@@ -92184,7 +92199,7 @@ pub unsafe fn LAPACKE_sggglm_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sggglm_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -92248,7 +92263,7 @@ pub unsafe fn LAPACKE_dggglm_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dggglm_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -92312,7 +92327,7 @@ pub unsafe fn LAPACKE_cggglm_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cggglm_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -92376,7 +92391,7 @@ pub unsafe fn LAPACKE_zggglm_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zggglm_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -92442,7 +92457,7 @@ pub unsafe fn LAPACKE_sgghrd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgghrd_work(
                 matrix_layout: c_int,
                 compq: c_char,
@@ -92526,7 +92541,7 @@ pub unsafe fn LAPACKE_dgghrd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgghrd_work(
                 matrix_layout: c_int,
                 compq: c_char,
@@ -92610,7 +92625,7 @@ pub unsafe fn LAPACKE_cgghrd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgghrd_work(
                 matrix_layout: c_int,
                 compq: c_char,
@@ -92694,7 +92709,7 @@ pub unsafe fn LAPACKE_zgghrd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgghrd_work(
                 matrix_layout: c_int,
                 compq: c_char,
@@ -92801,7 +92816,7 @@ pub unsafe fn LAPACKE_sgghd3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgghd3_work(
                 matrix_layout: c_int,
                 compq: c_char,
@@ -92912,7 +92927,7 @@ pub unsafe fn LAPACKE_dgghd3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgghd3_work(
                 matrix_layout: c_int,
                 compq: c_char,
@@ -93023,7 +93038,7 @@ pub unsafe fn LAPACKE_cgghd3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgghd3_work(
                 matrix_layout: c_int,
                 compq: c_char,
@@ -93134,7 +93149,7 @@ pub unsafe fn LAPACKE_zgghd3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgghd3_work(
                 matrix_layout: c_int,
                 compq: c_char,
@@ -93220,7 +93235,7 @@ pub unsafe fn LAPACKE_sgglse_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgglse_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -93284,7 +93299,7 @@ pub unsafe fn LAPACKE_dgglse_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgglse_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -93348,7 +93363,7 @@ pub unsafe fn LAPACKE_cgglse_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgglse_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -93412,7 +93427,7 @@ pub unsafe fn LAPACKE_zgglse_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgglse_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -93474,7 +93489,7 @@ pub unsafe fn LAPACKE_sggqrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sggqrf_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -93537,7 +93552,7 @@ pub unsafe fn LAPACKE_dggqrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dggqrf_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -93600,7 +93615,7 @@ pub unsafe fn LAPACKE_cggqrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cggqrf_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -93663,7 +93678,7 @@ pub unsafe fn LAPACKE_zggqrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zggqrf_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -93726,7 +93741,7 @@ pub unsafe fn LAPACKE_sggrqf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sggrqf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -93789,7 +93804,7 @@ pub unsafe fn LAPACKE_dggrqf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dggrqf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -93852,7 +93867,7 @@ pub unsafe fn LAPACKE_cggrqf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cggrqf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -93915,7 +93930,7 @@ pub unsafe fn LAPACKE_zggrqf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zggrqf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -94026,7 +94041,7 @@ pub unsafe fn LAPACKE_sggsvd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sggsvd_work(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -94172,7 +94187,7 @@ pub unsafe fn LAPACKE_dggsvd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dggsvd_work(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -94321,7 +94336,7 @@ pub unsafe fn LAPACKE_cggsvd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cggsvd_work(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -94472,7 +94487,7 @@ pub unsafe fn LAPACKE_zggsvd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zggsvd_work(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -94623,7 +94638,7 @@ pub unsafe fn LAPACKE_sggsvd3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sggsvd3_work(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -94774,7 +94789,7 @@ pub unsafe fn LAPACKE_dggsvd3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dggsvd3_work(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -94928,7 +94943,7 @@ pub unsafe fn LAPACKE_cggsvd3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cggsvd3_work(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -95084,7 +95099,7 @@ pub unsafe fn LAPACKE_zggsvd3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zggsvd3_work(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -95237,7 +95252,7 @@ pub unsafe fn LAPACKE_sggsvp_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sggsvp_work(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -95388,7 +95403,7 @@ pub unsafe fn LAPACKE_dggsvp_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dggsvp_work(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -95542,7 +95557,7 @@ pub unsafe fn LAPACKE_cggsvp_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cggsvp_work(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -95698,7 +95713,7 @@ pub unsafe fn LAPACKE_zggsvp_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zggsvp_work(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -95854,7 +95869,7 @@ pub unsafe fn LAPACKE_sggsvp3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sggsvp3_work(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -96010,7 +96025,7 @@ pub unsafe fn LAPACKE_dggsvp3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dggsvp3_work(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -96169,7 +96184,7 @@ pub unsafe fn LAPACKE_cggsvp3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cggsvp3_work(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -96330,7 +96345,7 @@ pub unsafe fn LAPACKE_zggsvp3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zggsvp3_work(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -96432,7 +96447,7 @@ pub unsafe fn LAPACKE_sgtcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgtcon_work(
                 norm: c_char,
                 n: lapack_int,
@@ -96490,7 +96505,7 @@ pub unsafe fn LAPACKE_dgtcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgtcon_work(
                 norm: c_char,
                 n: lapack_int,
@@ -96546,7 +96561,7 @@ pub unsafe fn LAPACKE_cgtcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgtcon_work(
                 norm: c_char,
                 n: lapack_int,
@@ -96601,7 +96616,7 @@ pub unsafe fn LAPACKE_zgtcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgtcon_work(
                 norm: c_char,
                 n: lapack_int,
@@ -96699,7 +96714,7 @@ pub unsafe fn LAPACKE_sgtrfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgtrfs_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -96830,7 +96845,7 @@ pub unsafe fn LAPACKE_dgtrfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgtrfs_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -96961,7 +96976,7 @@ pub unsafe fn LAPACKE_cgtrfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgtrfs_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -97092,7 +97107,7 @@ pub unsafe fn LAPACKE_zgtrfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgtrfs_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -97176,7 +97191,7 @@ pub unsafe fn LAPACKE_sgtsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgtsv_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -97225,7 +97240,7 @@ pub unsafe fn LAPACKE_dgtsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgtsv_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -97274,7 +97289,7 @@ pub unsafe fn LAPACKE_cgtsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgtsv_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -97323,7 +97338,7 @@ pub unsafe fn LAPACKE_zgtsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgtsv_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -97425,7 +97440,7 @@ pub unsafe fn LAPACKE_sgtsvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgtsvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -97566,7 +97581,7 @@ pub unsafe fn LAPACKE_dgtsvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgtsvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -97707,7 +97722,7 @@ pub unsafe fn LAPACKE_cgtsvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgtsvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -97848,7 +97863,7 @@ pub unsafe fn LAPACKE_zgtsvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgtsvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -97932,7 +97947,7 @@ pub unsafe fn LAPACKE_sgttrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgttrf_work(
                 n: lapack_int,
                 dl: *mut f32,
@@ -97975,7 +97990,7 @@ pub unsafe fn LAPACKE_dgttrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgttrf_work(
                 n: lapack_int,
                 dl: *mut f64,
@@ -98018,7 +98033,7 @@ pub unsafe fn LAPACKE_cgttrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgttrf_work(
                 n: lapack_int,
                 dl: *mut __BindgenComplex<f32>,
@@ -98061,7 +98076,7 @@ pub unsafe fn LAPACKE_zgttrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgttrf_work(
                 n: lapack_int,
                 dl: *mut __BindgenComplex<f64>,
@@ -98114,7 +98129,7 @@ pub unsafe fn LAPACKE_sgttrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgttrs_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -98172,7 +98187,7 @@ pub unsafe fn LAPACKE_dgttrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgttrs_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -98230,7 +98245,7 @@ pub unsafe fn LAPACKE_cgttrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgttrs_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -98288,7 +98303,7 @@ pub unsafe fn LAPACKE_zgttrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgttrs_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -98348,7 +98363,7 @@ pub unsafe fn LAPACKE_chbev_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chbev_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -98411,7 +98426,7 @@ pub unsafe fn LAPACKE_zhbev_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhbev_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -98501,7 +98516,7 @@ pub unsafe fn LAPACKE_chbevd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chbevd_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -98612,7 +98627,7 @@ pub unsafe fn LAPACKE_zhbevd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhbevd_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -98744,7 +98759,7 @@ pub unsafe fn LAPACKE_chbevx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chbevx_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -98890,7 +98905,7 @@ pub unsafe fn LAPACKE_zhbevx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhbevx_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -98992,7 +99007,7 @@ pub unsafe fn LAPACKE_chbgst_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chbgst_work(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -99076,7 +99091,7 @@ pub unsafe fn LAPACKE_zhbgst_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhbgst_work(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -99164,7 +99179,7 @@ pub unsafe fn LAPACKE_chbgv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chbgv_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -99254,7 +99269,7 @@ pub unsafe fn LAPACKE_zhbgv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhbgv_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -99372,7 +99387,7 @@ pub unsafe fn LAPACKE_chbgvd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chbgvd_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -99498,7 +99513,7 @@ pub unsafe fn LAPACKE_zhbgvd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhbgvd_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -99645,7 +99660,7 @@ pub unsafe fn LAPACKE_chbgvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chbgvx_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -99806,7 +99821,7 @@ pub unsafe fn LAPACKE_zhbgvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhbgvx_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -99910,7 +99925,7 @@ pub unsafe fn LAPACKE_chbtrd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chbtrd_work(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -99973,7 +99988,7 @@ pub unsafe fn LAPACKE_zhbtrd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhbtrd_work(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -100030,7 +100045,7 @@ pub unsafe fn LAPACKE_checon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_checon_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -100082,7 +100097,7 @@ pub unsafe fn LAPACKE_zhecon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhecon_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -100134,7 +100149,7 @@ pub unsafe fn LAPACKE_cheequb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cheequb_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -100186,7 +100201,7 @@ pub unsafe fn LAPACKE_zheequb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zheequb_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -100240,7 +100255,7 @@ pub unsafe fn LAPACKE_cheev_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cheev_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -100295,7 +100310,7 @@ pub unsafe fn LAPACKE_zheev_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zheev_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -100358,7 +100373,7 @@ pub unsafe fn LAPACKE_cheevd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cheevd_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -100440,7 +100455,7 @@ pub unsafe fn LAPACKE_zheevd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zheevd_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -100566,7 +100581,7 @@ pub unsafe fn LAPACKE_cheevr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cheevr_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -100712,7 +100727,7 @@ pub unsafe fn LAPACKE_zheevr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zheevr_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -100852,7 +100867,7 @@ pub unsafe fn LAPACKE_cheevx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cheevx_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -100988,7 +101003,7 @@ pub unsafe fn LAPACKE_zheevx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zheevx_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -101074,7 +101089,7 @@ pub unsafe fn LAPACKE_chegst_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chegst_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -101123,7 +101138,7 @@ pub unsafe fn LAPACKE_zhegst_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhegst_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -101182,7 +101197,7 @@ pub unsafe fn LAPACKE_chegv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chegv_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -101262,7 +101277,7 @@ pub unsafe fn LAPACKE_zhegv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhegv_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -101367,7 +101382,7 @@ pub unsafe fn LAPACKE_chegvd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chegvd_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -101478,7 +101493,7 @@ pub unsafe fn LAPACKE_zhegvd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhegvd_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -101613,7 +101628,7 @@ pub unsafe fn LAPACKE_chegvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chegvx_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -101764,7 +101779,7 @@ pub unsafe fn LAPACKE_zhegvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhegvx_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -101894,7 +101909,7 @@ pub unsafe fn LAPACKE_cherfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cherfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -102010,7 +102025,7 @@ pub unsafe fn LAPACKE_zherfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zherfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -102147,7 +102162,7 @@ pub unsafe fn LAPACKE_cherfsx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cherfsx_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -102298,7 +102313,7 @@ pub unsafe fn LAPACKE_zherfsx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zherfsx_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -102396,7 +102411,7 @@ pub unsafe fn LAPACKE_chesv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chesv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -102456,7 +102471,7 @@ pub unsafe fn LAPACKE_zhesv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhesv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -102557,7 +102572,7 @@ pub unsafe fn LAPACKE_chesvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chesvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -102688,7 +102703,7 @@ pub unsafe fn LAPACKE_zhesvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhesvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -102837,7 +102852,7 @@ pub unsafe fn LAPACKE_chesvxx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chesvxx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -102998,7 +103013,7 @@ pub unsafe fn LAPACKE_zhesvxx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhesvxx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -103098,7 +103113,7 @@ pub unsafe fn LAPACKE_chetrd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetrd_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -103153,7 +103168,7 @@ pub unsafe fn LAPACKE_zhetrd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetrd_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -103204,7 +103219,7 @@ pub unsafe fn LAPACKE_chetrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetrf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -103253,7 +103268,7 @@ pub unsafe fn LAPACKE_zhetrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetrf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -103300,7 +103315,7 @@ pub unsafe fn LAPACKE_chetri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetri_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -103346,7 +103361,7 @@ pub unsafe fn LAPACKE_zhetri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetri_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -103396,7 +103411,7 @@ pub unsafe fn LAPACKE_chetrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -103448,7 +103463,7 @@ pub unsafe fn LAPACKE_zhetrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -103504,7 +103519,7 @@ pub unsafe fn LAPACKE_chfrk_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chfrk_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -103564,7 +103579,7 @@ pub unsafe fn LAPACKE_zhfrk_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhfrk_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -103665,7 +103680,7 @@ pub unsafe fn LAPACKE_shgeqz_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_shgeqz_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -103796,7 +103811,7 @@ pub unsafe fn LAPACKE_dhgeqz_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dhgeqz_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -103927,7 +103942,7 @@ pub unsafe fn LAPACKE_chgeqz_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chgeqz_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -104058,7 +104073,7 @@ pub unsafe fn LAPACKE_zhgeqz_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhgeqz_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -104142,7 +104157,7 @@ pub unsafe fn LAPACKE_chpcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chpcon_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -104191,7 +104206,7 @@ pub unsafe fn LAPACKE_zhpcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhpcon_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -104244,7 +104259,7 @@ pub unsafe fn LAPACKE_chpev_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chpev_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -104299,7 +104314,7 @@ pub unsafe fn LAPACKE_zhpev_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhpev_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -104379,7 +104394,7 @@ pub unsafe fn LAPACKE_chpevd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chpevd_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -104480,7 +104495,7 @@ pub unsafe fn LAPACKE_zhpevd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhpevd_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -104596,7 +104611,7 @@ pub unsafe fn LAPACKE_chpevx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chpevx_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -104722,7 +104737,7 @@ pub unsafe fn LAPACKE_zhpevx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhpevx_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -104800,7 +104815,7 @@ pub unsafe fn LAPACKE_chpgst_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chpgst_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -104843,7 +104858,7 @@ pub unsafe fn LAPACKE_zhpgst_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhpgst_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -104898,7 +104913,7 @@ pub unsafe fn LAPACKE_chpgv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chpgv_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -104961,7 +104976,7 @@ pub unsafe fn LAPACKE_zhpgv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhpgv_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -105051,7 +105066,7 @@ pub unsafe fn LAPACKE_chpgvd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chpgvd_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -105162,7 +105177,7 @@ pub unsafe fn LAPACKE_zhpgvd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhpgvd_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -105288,7 +105303,7 @@ pub unsafe fn LAPACKE_chpgvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chpgvx_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -105424,7 +105439,7 @@ pub unsafe fn LAPACKE_zhpgvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhpgvx_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -105526,7 +105541,7 @@ pub unsafe fn LAPACKE_chprfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chprfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -105616,7 +105631,7 @@ pub unsafe fn LAPACKE_zhprfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhprfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -105690,7 +105705,7 @@ pub unsafe fn LAPACKE_chpsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chpsv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -105739,7 +105754,7 @@ pub unsafe fn LAPACKE_zhpsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhpsv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -105826,7 +105841,7 @@ pub unsafe fn LAPACKE_chpsvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chpsvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -105942,7 +105957,7 @@ pub unsafe fn LAPACKE_zhpsvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhpsvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -106018,7 +106033,7 @@ pub unsafe fn LAPACKE_chptrd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chptrd_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -106064,7 +106079,7 @@ pub unsafe fn LAPACKE_zhptrd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhptrd_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -106106,7 +106121,7 @@ pub unsafe fn LAPACKE_chptrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chptrf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -106146,7 +106161,7 @@ pub unsafe fn LAPACKE_zhptrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhptrf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -106188,7 +106203,7 @@ pub unsafe fn LAPACKE_chptri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chptri_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -106231,7 +106246,7 @@ pub unsafe fn LAPACKE_zhptri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhptri_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -106278,7 +106293,7 @@ pub unsafe fn LAPACKE_chptrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chptrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -106327,7 +106342,7 @@ pub unsafe fn LAPACKE_zhptrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhptrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -106420,7 +106435,7 @@ pub unsafe fn LAPACKE_shsein_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_shsein_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -106546,7 +106561,7 @@ pub unsafe fn LAPACKE_dhsein_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dhsein_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -106672,7 +106687,7 @@ pub unsafe fn LAPACKE_chsein_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chsein_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -106798,7 +106813,7 @@ pub unsafe fn LAPACKE_zhsein_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhsein_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -106892,7 +106907,7 @@ pub unsafe fn LAPACKE_shseqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_shseqr_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -106976,7 +106991,7 @@ pub unsafe fn LAPACKE_dhseqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dhseqr_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -107058,7 +107073,7 @@ pub unsafe fn LAPACKE_chseqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chseqr_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -107138,7 +107153,7 @@ pub unsafe fn LAPACKE_zhseqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhseqr_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -107198,7 +107213,7 @@ pub unsafe fn LAPACKE_clacgv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clacgv_work(
                 n: lapack_int,
                 x: *mut __BindgenComplex<f32>,
@@ -107232,7 +107247,7 @@ pub unsafe fn LAPACKE_zlacgv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlacgv_work(
                 n: lapack_int,
                 x: *mut __BindgenComplex<f64>,
@@ -107274,7 +107289,7 @@ pub unsafe fn LAPACKE_slacn2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slacn2_work(
                 n: lapack_int,
                 v: *mut f32,
@@ -107320,7 +107335,7 @@ pub unsafe fn LAPACKE_dlacn2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlacn2_work(
                 n: lapack_int,
                 v: *mut f64,
@@ -107364,7 +107379,7 @@ pub unsafe fn LAPACKE_clacn2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clacn2_work(
                 n: lapack_int,
                 v: *mut __BindgenComplex<f32>,
@@ -107407,7 +107422,7 @@ pub unsafe fn LAPACKE_zlacn2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlacn2_work(
                 n: lapack_int,
                 v: *mut __BindgenComplex<f64>,
@@ -107454,7 +107469,7 @@ pub unsafe fn LAPACKE_slacpy_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slacpy_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -107503,7 +107518,7 @@ pub unsafe fn LAPACKE_dlacpy_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlacpy_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -107552,7 +107567,7 @@ pub unsafe fn LAPACKE_clacpy_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clacpy_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -107601,7 +107616,7 @@ pub unsafe fn LAPACKE_zlacpy_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlacpy_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -107650,7 +107665,7 @@ pub unsafe fn LAPACKE_clacp2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clacp2_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -107699,7 +107714,7 @@ pub unsafe fn LAPACKE_zlacp2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlacp2_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -107746,7 +107761,7 @@ pub unsafe fn LAPACKE_zlag2c_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlag2c_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -107792,7 +107807,7 @@ pub unsafe fn LAPACKE_slag2d_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slag2d_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -107838,7 +107853,7 @@ pub unsafe fn LAPACKE_dlag2s_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlag2s_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -107884,7 +107899,7 @@ pub unsafe fn LAPACKE_clag2z_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clag2z_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -107936,7 +107951,7 @@ pub unsafe fn LAPACKE_slagge_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slagge_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -107991,7 +108006,7 @@ pub unsafe fn LAPACKE_dlagge_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlagge_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -108046,7 +108061,7 @@ pub unsafe fn LAPACKE_clagge_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clagge_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -108101,7 +108116,7 @@ pub unsafe fn LAPACKE_zlagge_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlagge_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -108152,7 +108167,7 @@ pub unsafe fn LAPACKE_claghe_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_claghe_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -108201,7 +108216,7 @@ pub unsafe fn LAPACKE_zlaghe_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlaghe_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -108250,7 +108265,7 @@ pub unsafe fn LAPACKE_slagsy_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slagsy_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -108299,7 +108314,7 @@ pub unsafe fn LAPACKE_dlagsy_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlagsy_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -108348,7 +108363,7 @@ pub unsafe fn LAPACKE_clagsy_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clagsy_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -108397,7 +108412,7 @@ pub unsafe fn LAPACKE_zlagsy_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlagsy_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -108444,7 +108459,7 @@ pub unsafe fn LAPACKE_slapmr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slapmr_work(
                 matrix_layout: c_int,
                 forwrd: lapack_int,
@@ -108490,7 +108505,7 @@ pub unsafe fn LAPACKE_dlapmr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlapmr_work(
                 matrix_layout: c_int,
                 forwrd: lapack_int,
@@ -108536,7 +108551,7 @@ pub unsafe fn LAPACKE_clapmr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clapmr_work(
                 matrix_layout: c_int,
                 forwrd: lapack_int,
@@ -108582,7 +108597,7 @@ pub unsafe fn LAPACKE_zlapmr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlapmr_work(
                 matrix_layout: c_int,
                 forwrd: lapack_int,
@@ -108628,7 +108643,7 @@ pub unsafe fn LAPACKE_slapmt_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slapmt_work(
                 matrix_layout: c_int,
                 forwrd: lapack_int,
@@ -108674,7 +108689,7 @@ pub unsafe fn LAPACKE_dlapmt_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlapmt_work(
                 matrix_layout: c_int,
                 forwrd: lapack_int,
@@ -108720,7 +108735,7 @@ pub unsafe fn LAPACKE_clapmt_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clapmt_work(
                 matrix_layout: c_int,
                 forwrd: lapack_int,
@@ -108766,7 +108781,7 @@ pub unsafe fn LAPACKE_zlapmt_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlapmt_work(
                 matrix_layout: c_int,
                 forwrd: lapack_int,
@@ -108808,7 +108823,7 @@ pub unsafe fn LAPACKE_slartgp_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slartgp_work(
                 f: f32,
                 g: f32,
@@ -108848,7 +108863,7 @@ pub unsafe fn LAPACKE_dlartgp_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlartgp_work(
                 f: f64,
                 g: f64,
@@ -108888,7 +108903,7 @@ pub unsafe fn LAPACKE_slartgs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slartgs_work(
                 x: f32,
                 y: f32,
@@ -108928,7 +108943,7 @@ pub unsafe fn LAPACKE_dlartgs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlartgs_work(
                 x: f64,
                 y: f64,
@@ -108956,7 +108971,7 @@ pub unsafe fn LAPACKE_slapy2_work(x: f32, y: f32) -> f32 {
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slapy2_work(x: f32, y: f32) -> f32;
         }
         unsafe { LAPACKE_slapy2_work(x, y) }
@@ -108978,7 +108993,7 @@ pub unsafe fn LAPACKE_dlapy2_work(x: f64, y: f64) -> f64 {
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlapy2_work(x: f64, y: f64) -> f64;
         }
         unsafe { LAPACKE_dlapy2_work(x, y) }
@@ -109000,7 +109015,7 @@ pub unsafe fn LAPACKE_slapy3_work(x: f32, y: f32, z: f32) -> f32 {
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slapy3_work(x: f32, y: f32, z: f32) -> f32;
         }
         unsafe { LAPACKE_slapy3_work(x, y, z) }
@@ -109022,7 +109037,7 @@ pub unsafe fn LAPACKE_dlapy3_work(x: f64, y: f64, z: f64) -> f64 {
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlapy3_work(x: f64, y: f64, z: f64) -> f64;
         }
         unsafe { LAPACKE_dlapy3_work(x, y, z) }
@@ -109044,7 +109059,7 @@ pub unsafe fn LAPACKE_slamch_work(cmach: c_char) -> f32 {
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slamch_work(cmach: c_char) -> f32;
         }
         unsafe { LAPACKE_slamch_work(cmach) }
@@ -109066,7 +109081,7 @@ pub unsafe fn LAPACKE_dlamch_work(cmach: c_char) -> f64 {
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlamch_work(cmach: c_char) -> f64;
         }
         unsafe { LAPACKE_dlamch_work(cmach) }
@@ -109106,7 +109121,7 @@ pub unsafe fn LAPACKE_slangb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slangb_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -109155,7 +109170,7 @@ pub unsafe fn LAPACKE_dlangb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlangb_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -109204,7 +109219,7 @@ pub unsafe fn LAPACKE_clangb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clangb_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -109253,7 +109268,7 @@ pub unsafe fn LAPACKE_zlangb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlangb_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -109300,7 +109315,7 @@ pub unsafe fn LAPACKE_slange_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slange_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -109346,7 +109361,7 @@ pub unsafe fn LAPACKE_dlange_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlange_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -109392,7 +109407,7 @@ pub unsafe fn LAPACKE_clange_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clange_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -109438,7 +109453,7 @@ pub unsafe fn LAPACKE_zlange_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlange_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -109484,7 +109499,7 @@ pub unsafe fn LAPACKE_clanhe_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clanhe_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -109530,7 +109545,7 @@ pub unsafe fn LAPACKE_zlanhe_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlanhe_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -109582,7 +109597,7 @@ pub unsafe fn LAPACKE_clacrm_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clacrm_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -109637,7 +109652,7 @@ pub unsafe fn LAPACKE_zlacrm_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlacrm_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -109692,7 +109707,7 @@ pub unsafe fn LAPACKE_clarcm_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clarcm_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -109747,7 +109762,7 @@ pub unsafe fn LAPACKE_zlarcm_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlarcm_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -109796,7 +109811,7 @@ pub unsafe fn LAPACKE_slansy_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slansy_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -109842,7 +109857,7 @@ pub unsafe fn LAPACKE_dlansy_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlansy_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -109888,7 +109903,7 @@ pub unsafe fn LAPACKE_clansy_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clansy_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -109934,7 +109949,7 @@ pub unsafe fn LAPACKE_zlansy_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlansy_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -109984,7 +109999,7 @@ pub unsafe fn LAPACKE_slantr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slantr_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -110036,7 +110051,7 @@ pub unsafe fn LAPACKE_dlantr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlantr_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -110088,7 +110103,7 @@ pub unsafe fn LAPACKE_clantr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clantr_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -110140,7 +110155,7 @@ pub unsafe fn LAPACKE_zlantr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlantr_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -110225,7 +110240,7 @@ pub unsafe fn LAPACKE_slarfb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slarfb_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -110336,7 +110351,7 @@ pub unsafe fn LAPACKE_dlarfb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlarfb_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -110447,7 +110462,7 @@ pub unsafe fn LAPACKE_clarfb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clarfb_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -110558,7 +110573,7 @@ pub unsafe fn LAPACKE_zlarfb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlarfb_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -110628,7 +110643,7 @@ pub unsafe fn LAPACKE_slarfg_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slarfg_work(
                 n: lapack_int,
                 alpha: *mut f32,
@@ -110668,7 +110683,7 @@ pub unsafe fn LAPACKE_dlarfg_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlarfg_work(
                 n: lapack_int,
                 alpha: *mut f64,
@@ -110708,7 +110723,7 @@ pub unsafe fn LAPACKE_clarfg_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clarfg_work(
                 n: lapack_int,
                 alpha: *mut __BindgenComplex<f32>,
@@ -110748,7 +110763,7 @@ pub unsafe fn LAPACKE_zlarfg_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlarfg_work(
                 n: lapack_int,
                 alpha: *mut __BindgenComplex<f64>,
@@ -110798,7 +110813,7 @@ pub unsafe fn LAPACKE_slarft_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slarft_work(
                 matrix_layout: c_int,
                 direct: c_char,
@@ -110853,7 +110868,7 @@ pub unsafe fn LAPACKE_dlarft_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlarft_work(
                 matrix_layout: c_int,
                 direct: c_char,
@@ -110908,7 +110923,7 @@ pub unsafe fn LAPACKE_clarft_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clarft_work(
                 matrix_layout: c_int,
                 direct: c_char,
@@ -110963,7 +110978,7 @@ pub unsafe fn LAPACKE_zlarft_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlarft_work(
                 matrix_layout: c_int,
                 direct: c_char,
@@ -111016,7 +111031,7 @@ pub unsafe fn LAPACKE_slarfx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slarfx_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -111068,7 +111083,7 @@ pub unsafe fn LAPACKE_dlarfx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlarfx_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -111120,7 +111135,7 @@ pub unsafe fn LAPACKE_clarfx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clarfx_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -111172,7 +111187,7 @@ pub unsafe fn LAPACKE_zlarfx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlarfx_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -111214,7 +111229,7 @@ pub unsafe fn LAPACKE_slarnv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slarnv_work(
                 idist: lapack_int,
                 iseed: *mut lapack_int,
@@ -111251,7 +111266,7 @@ pub unsafe fn LAPACKE_dlarnv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlarnv_work(
                 idist: lapack_int,
                 iseed: *mut lapack_int,
@@ -111288,7 +111303,7 @@ pub unsafe fn LAPACKE_clarnv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clarnv_work(
                 idist: lapack_int,
                 iseed: *mut lapack_int,
@@ -111325,7 +111340,7 @@ pub unsafe fn LAPACKE_zlarnv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlarnv_work(
                 idist: lapack_int,
                 iseed: *mut lapack_int,
@@ -111374,7 +111389,7 @@ pub unsafe fn LAPACKE_slascl_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slascl_work(
                 matrix_layout: c_int,
                 type_: c_char,
@@ -111429,7 +111444,7 @@ pub unsafe fn LAPACKE_dlascl_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlascl_work(
                 matrix_layout: c_int,
                 type_: c_char,
@@ -111484,7 +111499,7 @@ pub unsafe fn LAPACKE_clascl_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clascl_work(
                 matrix_layout: c_int,
                 type_: c_char,
@@ -111539,7 +111554,7 @@ pub unsafe fn LAPACKE_zlascl_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlascl_work(
                 matrix_layout: c_int,
                 type_: c_char,
@@ -111590,7 +111605,7 @@ pub unsafe fn LAPACKE_slaset_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slaset_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -111639,7 +111654,7 @@ pub unsafe fn LAPACKE_dlaset_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlaset_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -111688,7 +111703,7 @@ pub unsafe fn LAPACKE_claset_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_claset_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -111737,7 +111752,7 @@ pub unsafe fn LAPACKE_zlaset_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlaset_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -111768,7 +111783,7 @@ pub unsafe fn LAPACKE_slasrt_work(id: c_char, n: lapack_int, d: *mut f32) -> lap
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slasrt_work(id: c_char, n: lapack_int, d: *mut f32) -> lapack_int;
         }
         unsafe { LAPACKE_slasrt_work(id, n, d) }
@@ -111790,7 +111805,7 @@ pub unsafe fn LAPACKE_dlasrt_work(id: c_char, n: lapack_int, d: *mut f64) -> lap
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlasrt_work(id: c_char, n: lapack_int, d: *mut f64) -> lapack_int;
         }
         unsafe { LAPACKE_dlasrt_work(id, n, d) }
@@ -111824,7 +111839,7 @@ pub unsafe fn LAPACKE_slassq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slassq_work(
                 n: lapack_int,
                 x: *mut f32,
@@ -111864,7 +111879,7 @@ pub unsafe fn LAPACKE_dlassq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlassq_work(
                 n: lapack_int,
                 x: *mut f64,
@@ -111904,7 +111919,7 @@ pub unsafe fn LAPACKE_classq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_classq_work(
                 n: lapack_int,
                 x: *mut __BindgenComplex<f32>,
@@ -111944,7 +111959,7 @@ pub unsafe fn LAPACKE_zlassq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlassq_work(
                 n: lapack_int,
                 x: *mut __BindgenComplex<f64>,
@@ -111990,7 +112005,7 @@ pub unsafe fn LAPACKE_slaswp_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slaswp_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -112039,7 +112054,7 @@ pub unsafe fn LAPACKE_dlaswp_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlaswp_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -112088,7 +112103,7 @@ pub unsafe fn LAPACKE_claswp_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_claswp_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -112137,7 +112152,7 @@ pub unsafe fn LAPACKE_zlaswp_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlaswp_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -112221,7 +112236,7 @@ pub unsafe fn LAPACKE_slatms_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slatms_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -112332,7 +112347,7 @@ pub unsafe fn LAPACKE_dlatms_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlatms_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -112443,7 +112458,7 @@ pub unsafe fn LAPACKE_clatms_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clatms_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -112554,7 +112569,7 @@ pub unsafe fn LAPACKE_zlatms_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlatms_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -112624,7 +112639,7 @@ pub unsafe fn LAPACKE_slauum_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slauum_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -112664,7 +112679,7 @@ pub unsafe fn LAPACKE_dlauum_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlauum_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -112704,7 +112719,7 @@ pub unsafe fn LAPACKE_clauum_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clauum_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -112744,7 +112759,7 @@ pub unsafe fn LAPACKE_zlauum_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlauum_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -112790,7 +112805,7 @@ pub unsafe fn LAPACKE_sopgtr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sopgtr_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -112839,7 +112854,7 @@ pub unsafe fn LAPACKE_dopgtr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dopgtr_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -112894,7 +112909,7 @@ pub unsafe fn LAPACKE_sopmtr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sopmtr_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -112954,7 +112969,7 @@ pub unsafe fn LAPACKE_dopmtr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dopmtr_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -113012,7 +113027,7 @@ pub unsafe fn LAPACKE_sorgbr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sorgbr_work(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -113067,7 +113082,7 @@ pub unsafe fn LAPACKE_dorgbr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dorgbr_work(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -113120,7 +113135,7 @@ pub unsafe fn LAPACKE_sorghr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sorghr_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -113172,7 +113187,7 @@ pub unsafe fn LAPACKE_dorghr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dorghr_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -113224,7 +113239,7 @@ pub unsafe fn LAPACKE_sorglq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sorglq_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -113276,7 +113291,7 @@ pub unsafe fn LAPACKE_dorglq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dorglq_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -113328,7 +113343,7 @@ pub unsafe fn LAPACKE_sorgql_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sorgql_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -113380,7 +113395,7 @@ pub unsafe fn LAPACKE_dorgql_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dorgql_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -113432,7 +113447,7 @@ pub unsafe fn LAPACKE_sorgqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sorgqr_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -113484,7 +113499,7 @@ pub unsafe fn LAPACKE_dorgqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dorgqr_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -113536,7 +113551,7 @@ pub unsafe fn LAPACKE_sorgrq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sorgrq_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -113588,7 +113603,7 @@ pub unsafe fn LAPACKE_dorgrq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dorgrq_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -113638,7 +113653,7 @@ pub unsafe fn LAPACKE_sorgtr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sorgtr_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -113687,7 +113702,7 @@ pub unsafe fn LAPACKE_dorgtr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dorgtr_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -113742,7 +113757,7 @@ pub unsafe fn LAPACKE_sorgtsqr_row_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sorgtsqr_row_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -113802,7 +113817,7 @@ pub unsafe fn LAPACKE_dorgtsqr_row_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dorgtsqr_row_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -113868,7 +113883,7 @@ pub unsafe fn LAPACKE_sormbr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sormbr_work(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -113952,7 +113967,7 @@ pub unsafe fn LAPACKE_dormbr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dormbr_work(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -114036,7 +114051,7 @@ pub unsafe fn LAPACKE_sormhr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sormhr_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -114120,7 +114135,7 @@ pub unsafe fn LAPACKE_dormhr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dormhr_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -114202,7 +114217,7 @@ pub unsafe fn LAPACKE_sormlq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sormlq_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -114282,7 +114297,7 @@ pub unsafe fn LAPACKE_dormlq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dormlq_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -114362,7 +114377,7 @@ pub unsafe fn LAPACKE_sormql_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sormql_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -114442,7 +114457,7 @@ pub unsafe fn LAPACKE_dormql_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dormql_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -114522,7 +114537,7 @@ pub unsafe fn LAPACKE_sormqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sormqr_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -114602,7 +114617,7 @@ pub unsafe fn LAPACKE_dormqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dormqr_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -114682,7 +114697,7 @@ pub unsafe fn LAPACKE_sormrq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sormrq_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -114762,7 +114777,7 @@ pub unsafe fn LAPACKE_dormrq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dormrq_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -114844,7 +114859,7 @@ pub unsafe fn LAPACKE_sormrz_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sormrz_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -114928,7 +114943,7 @@ pub unsafe fn LAPACKE_dormrz_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dormrz_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -115010,7 +115025,7 @@ pub unsafe fn LAPACKE_sormtr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sormtr_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -115090,7 +115105,7 @@ pub unsafe fn LAPACKE_dormtr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dormtr_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -115164,7 +115179,7 @@ pub unsafe fn LAPACKE_spbcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spbcon_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -115221,7 +115236,7 @@ pub unsafe fn LAPACKE_dpbcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpbcon_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -115278,7 +115293,7 @@ pub unsafe fn LAPACKE_cpbcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpbcon_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -115335,7 +115350,7 @@ pub unsafe fn LAPACKE_zpbcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpbcon_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -115390,7 +115405,7 @@ pub unsafe fn LAPACKE_spbequ_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spbequ_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -115442,7 +115457,7 @@ pub unsafe fn LAPACKE_dpbequ_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpbequ_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -115494,7 +115509,7 @@ pub unsafe fn LAPACKE_cpbequ_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpbequ_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -115546,7 +115561,7 @@ pub unsafe fn LAPACKE_zpbequ_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpbequ_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -115634,7 +115649,7 @@ pub unsafe fn LAPACKE_spbrfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spbrfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -115750,7 +115765,7 @@ pub unsafe fn LAPACKE_dpbrfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpbrfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -115866,7 +115881,7 @@ pub unsafe fn LAPACKE_cpbrfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpbrfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -115982,7 +115997,7 @@ pub unsafe fn LAPACKE_zpbrfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpbrfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -116056,7 +116071,7 @@ pub unsafe fn LAPACKE_spbstf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spbstf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -116099,7 +116114,7 @@ pub unsafe fn LAPACKE_dpbstf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpbstf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -116142,7 +116157,7 @@ pub unsafe fn LAPACKE_cpbstf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpbstf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -116185,7 +116200,7 @@ pub unsafe fn LAPACKE_zpbstf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpbstf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -116234,7 +116249,7 @@ pub unsafe fn LAPACKE_spbsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spbsv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -116286,7 +116301,7 @@ pub unsafe fn LAPACKE_dpbsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpbsv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -116338,7 +116353,7 @@ pub unsafe fn LAPACKE_cpbsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpbsv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -116390,7 +116405,7 @@ pub unsafe fn LAPACKE_zpbsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpbsv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -116490,7 +116505,7 @@ pub unsafe fn LAPACKE_spbsvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spbsvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -116626,7 +116641,7 @@ pub unsafe fn LAPACKE_dpbsvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpbsvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -116762,7 +116777,7 @@ pub unsafe fn LAPACKE_cpbsvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpbsvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -116898,7 +116913,7 @@ pub unsafe fn LAPACKE_zpbsvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpbsvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -116980,7 +116995,7 @@ pub unsafe fn LAPACKE_spbtrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spbtrf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -117023,7 +117038,7 @@ pub unsafe fn LAPACKE_dpbtrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpbtrf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -117066,7 +117081,7 @@ pub unsafe fn LAPACKE_cpbtrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpbtrf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -117109,7 +117124,7 @@ pub unsafe fn LAPACKE_zpbtrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpbtrf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -117158,7 +117173,7 @@ pub unsafe fn LAPACKE_spbtrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spbtrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -117210,7 +117225,7 @@ pub unsafe fn LAPACKE_dpbtrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpbtrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -117262,7 +117277,7 @@ pub unsafe fn LAPACKE_cpbtrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpbtrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -117314,7 +117329,7 @@ pub unsafe fn LAPACKE_zpbtrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpbtrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -117358,7 +117373,7 @@ pub unsafe fn LAPACKE_spftrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spftrf_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -117398,7 +117413,7 @@ pub unsafe fn LAPACKE_dpftrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpftrf_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -117438,7 +117453,7 @@ pub unsafe fn LAPACKE_cpftrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpftrf_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -117478,7 +117493,7 @@ pub unsafe fn LAPACKE_zpftrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpftrf_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -117518,7 +117533,7 @@ pub unsafe fn LAPACKE_spftri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spftri_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -117558,7 +117573,7 @@ pub unsafe fn LAPACKE_dpftri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpftri_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -117598,7 +117613,7 @@ pub unsafe fn LAPACKE_cpftri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpftri_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -117638,7 +117653,7 @@ pub unsafe fn LAPACKE_zpftri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpftri_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -117684,7 +117699,7 @@ pub unsafe fn LAPACKE_spftrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spftrs_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -117733,7 +117748,7 @@ pub unsafe fn LAPACKE_dpftrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpftrs_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -117782,7 +117797,7 @@ pub unsafe fn LAPACKE_cpftrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpftrs_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -117831,7 +117846,7 @@ pub unsafe fn LAPACKE_zpftrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpftrs_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -117882,7 +117897,7 @@ pub unsafe fn LAPACKE_spocon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spocon_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -117934,7 +117949,7 @@ pub unsafe fn LAPACKE_dpocon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpocon_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -117986,7 +118001,7 @@ pub unsafe fn LAPACKE_cpocon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpocon_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -118038,7 +118053,7 @@ pub unsafe fn LAPACKE_zpocon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpocon_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -118086,7 +118101,7 @@ pub unsafe fn LAPACKE_spoequ_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spoequ_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -118132,7 +118147,7 @@ pub unsafe fn LAPACKE_dpoequ_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpoequ_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -118178,7 +118193,7 @@ pub unsafe fn LAPACKE_cpoequ_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpoequ_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -118224,7 +118239,7 @@ pub unsafe fn LAPACKE_zpoequ_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpoequ_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -118270,7 +118285,7 @@ pub unsafe fn LAPACKE_spoequb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spoequb_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -118316,7 +118331,7 @@ pub unsafe fn LAPACKE_dpoequb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpoequb_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -118362,7 +118377,7 @@ pub unsafe fn LAPACKE_cpoequb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpoequb_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -118408,7 +118423,7 @@ pub unsafe fn LAPACKE_zpoequb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpoequb_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -118491,7 +118506,7 @@ pub unsafe fn LAPACKE_sporfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sporfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -118602,7 +118617,7 @@ pub unsafe fn LAPACKE_dporfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dporfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -118713,7 +118728,7 @@ pub unsafe fn LAPACKE_cporfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cporfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -118824,7 +118839,7 @@ pub unsafe fn LAPACKE_zporfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zporfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -118956,7 +118971,7 @@ pub unsafe fn LAPACKE_sporfsx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sporfsx_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -119102,7 +119117,7 @@ pub unsafe fn LAPACKE_dporfsx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dporfsx_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -119248,7 +119263,7 @@ pub unsafe fn LAPACKE_cporfsx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cporfsx_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -119394,7 +119409,7 @@ pub unsafe fn LAPACKE_zporfsx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zporfsx_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -119484,7 +119499,7 @@ pub unsafe fn LAPACKE_sposv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sposv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -119533,7 +119548,7 @@ pub unsafe fn LAPACKE_dposv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dposv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -119582,7 +119597,7 @@ pub unsafe fn LAPACKE_cposv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cposv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -119631,7 +119646,7 @@ pub unsafe fn LAPACKE_zposv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zposv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -119690,7 +119705,7 @@ pub unsafe fn LAPACKE_dsposv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsposv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -119774,7 +119789,7 @@ pub unsafe fn LAPACKE_zcposv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zcposv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -119893,7 +119908,7 @@ pub unsafe fn LAPACKE_sposvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sposvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -120024,7 +120039,7 @@ pub unsafe fn LAPACKE_dposvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dposvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -120155,7 +120170,7 @@ pub unsafe fn LAPACKE_cposvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cposvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -120286,7 +120301,7 @@ pub unsafe fn LAPACKE_zposvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zposvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -120432,7 +120447,7 @@ pub unsafe fn LAPACKE_sposvxx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sposvxx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -120588,7 +120603,7 @@ pub unsafe fn LAPACKE_dposvxx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dposvxx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -120744,7 +120759,7 @@ pub unsafe fn LAPACKE_cposvxx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cposvxx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -120900,7 +120915,7 @@ pub unsafe fn LAPACKE_zposvxx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zposvxx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -120988,7 +121003,7 @@ pub unsafe fn LAPACKE_spotrf2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spotrf2_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -121028,7 +121043,7 @@ pub unsafe fn LAPACKE_dpotrf2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpotrf2_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -121068,7 +121083,7 @@ pub unsafe fn LAPACKE_cpotrf2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpotrf2_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -121108,7 +121123,7 @@ pub unsafe fn LAPACKE_zpotrf2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpotrf2_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -121148,7 +121163,7 @@ pub unsafe fn LAPACKE_spotrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spotrf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -121188,7 +121203,7 @@ pub unsafe fn LAPACKE_dpotrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpotrf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -121228,7 +121243,7 @@ pub unsafe fn LAPACKE_cpotrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpotrf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -121268,7 +121283,7 @@ pub unsafe fn LAPACKE_zpotrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpotrf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -121308,7 +121323,7 @@ pub unsafe fn LAPACKE_spotri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spotri_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -121348,7 +121363,7 @@ pub unsafe fn LAPACKE_dpotri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpotri_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -121388,7 +121403,7 @@ pub unsafe fn LAPACKE_cpotri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpotri_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -121428,7 +121443,7 @@ pub unsafe fn LAPACKE_zpotri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpotri_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -121474,7 +121489,7 @@ pub unsafe fn LAPACKE_spotrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spotrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -121523,7 +121538,7 @@ pub unsafe fn LAPACKE_dpotrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpotrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -121572,7 +121587,7 @@ pub unsafe fn LAPACKE_cpotrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpotrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -121621,7 +121636,7 @@ pub unsafe fn LAPACKE_zpotrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpotrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -121670,7 +121685,7 @@ pub unsafe fn LAPACKE_sppcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sppcon_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -121719,7 +121734,7 @@ pub unsafe fn LAPACKE_dppcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dppcon_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -121768,7 +121783,7 @@ pub unsafe fn LAPACKE_cppcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cppcon_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -121817,7 +121832,7 @@ pub unsafe fn LAPACKE_zppcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zppcon_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -121864,7 +121879,7 @@ pub unsafe fn LAPACKE_sppequ_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sppequ_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -121910,7 +121925,7 @@ pub unsafe fn LAPACKE_dppequ_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dppequ_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -121956,7 +121971,7 @@ pub unsafe fn LAPACKE_cppequ_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cppequ_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -122002,7 +122017,7 @@ pub unsafe fn LAPACKE_zppequ_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zppequ_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -122064,7 +122079,7 @@ pub unsafe fn LAPACKE_spprfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spprfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -122150,7 +122165,7 @@ pub unsafe fn LAPACKE_dpprfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpprfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -122236,7 +122251,7 @@ pub unsafe fn LAPACKE_cpprfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpprfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -122322,7 +122337,7 @@ pub unsafe fn LAPACKE_zpprfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpprfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -122392,7 +122407,7 @@ pub unsafe fn LAPACKE_sppsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sppsv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -122438,7 +122453,7 @@ pub unsafe fn LAPACKE_dppsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dppsv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -122484,7 +122499,7 @@ pub unsafe fn LAPACKE_cppsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cppsv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -122530,7 +122545,7 @@ pub unsafe fn LAPACKE_zppsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zppsv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -122619,7 +122634,7 @@ pub unsafe fn LAPACKE_sppsvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sppsvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -122740,7 +122755,7 @@ pub unsafe fn LAPACKE_dppsvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dppsvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -122861,7 +122876,7 @@ pub unsafe fn LAPACKE_cppsvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cppsvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -122982,7 +122997,7 @@ pub unsafe fn LAPACKE_zppsvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zppsvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -123054,7 +123069,7 @@ pub unsafe fn LAPACKE_spptrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spptrf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -123091,7 +123106,7 @@ pub unsafe fn LAPACKE_dpptrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpptrf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -123128,7 +123143,7 @@ pub unsafe fn LAPACKE_cpptrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpptrf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -123165,7 +123180,7 @@ pub unsafe fn LAPACKE_zpptrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpptrf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -123202,7 +123217,7 @@ pub unsafe fn LAPACKE_spptri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spptri_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -123239,7 +123254,7 @@ pub unsafe fn LAPACKE_dpptri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpptri_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -123276,7 +123291,7 @@ pub unsafe fn LAPACKE_cpptri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpptri_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -123313,7 +123328,7 @@ pub unsafe fn LAPACKE_zpptri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpptri_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -123356,7 +123371,7 @@ pub unsafe fn LAPACKE_spptrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spptrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -123402,7 +123417,7 @@ pub unsafe fn LAPACKE_dpptrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpptrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -123448,7 +123463,7 @@ pub unsafe fn LAPACKE_cpptrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpptrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -123494,7 +123509,7 @@ pub unsafe fn LAPACKE_zpptrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpptrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -123544,7 +123559,7 @@ pub unsafe fn LAPACKE_spstrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spstrf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -123596,7 +123611,7 @@ pub unsafe fn LAPACKE_dpstrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpstrf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -123648,7 +123663,7 @@ pub unsafe fn LAPACKE_cpstrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpstrf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -123700,7 +123715,7 @@ pub unsafe fn LAPACKE_zpstrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpstrf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -123746,7 +123761,7 @@ pub unsafe fn LAPACKE_sptcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sptcon_work(
                 n: lapack_int,
                 d: *const f32,
@@ -123789,7 +123804,7 @@ pub unsafe fn LAPACKE_dptcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dptcon_work(
                 n: lapack_int,
                 d: *const f64,
@@ -123832,7 +123847,7 @@ pub unsafe fn LAPACKE_cptcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cptcon_work(
                 n: lapack_int,
                 d: *const f32,
@@ -123875,7 +123890,7 @@ pub unsafe fn LAPACKE_zptcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zptcon_work(
                 n: lapack_int,
                 d: *const f64,
@@ -123922,7 +123937,7 @@ pub unsafe fn LAPACKE_spteqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spteqr_work(
                 matrix_layout: c_int,
                 compz: c_char,
@@ -123971,7 +123986,7 @@ pub unsafe fn LAPACKE_dpteqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpteqr_work(
                 matrix_layout: c_int,
                 compz: c_char,
@@ -124020,7 +124035,7 @@ pub unsafe fn LAPACKE_cpteqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpteqr_work(
                 matrix_layout: c_int,
                 compz: c_char,
@@ -124069,7 +124084,7 @@ pub unsafe fn LAPACKE_zpteqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpteqr_work(
                 matrix_layout: c_int,
                 compz: c_char,
@@ -124130,7 +124145,7 @@ pub unsafe fn LAPACKE_sptrfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sptrfs_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -124214,7 +124229,7 @@ pub unsafe fn LAPACKE_dptrfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dptrfs_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -124304,7 +124319,7 @@ pub unsafe fn LAPACKE_cptrfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cptrfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -124398,7 +124413,7 @@ pub unsafe fn LAPACKE_zptrfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zptrfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -124472,7 +124487,7 @@ pub unsafe fn LAPACKE_sptsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sptsv_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -124518,7 +124533,7 @@ pub unsafe fn LAPACKE_dptsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dptsv_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -124564,7 +124579,7 @@ pub unsafe fn LAPACKE_cptsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cptsv_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -124610,7 +124625,7 @@ pub unsafe fn LAPACKE_zptsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zptsv_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -124676,7 +124691,7 @@ pub unsafe fn LAPACKE_sptsvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sptsvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -124770,7 +124785,7 @@ pub unsafe fn LAPACKE_dptsvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dptsvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -124884,7 +124899,7 @@ pub unsafe fn LAPACKE_cptsvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cptsvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -125000,7 +125015,7 @@ pub unsafe fn LAPACKE_zptsvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zptsvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -125060,7 +125075,7 @@ pub unsafe fn LAPACKE_spttrf_work(n: lapack_int, d: *mut f32, e: *mut f32) -> la
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spttrf_work(n: lapack_int, d: *mut f32, e: *mut f32) -> lapack_int;
         }
         unsafe { LAPACKE_spttrf_work(n, d, e) }
@@ -125082,7 +125097,7 @@ pub unsafe fn LAPACKE_dpttrf_work(n: lapack_int, d: *mut f64, e: *mut f64) -> la
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpttrf_work(n: lapack_int, d: *mut f64, e: *mut f64) -> lapack_int;
         }
         unsafe { LAPACKE_dpttrf_work(n, d, e) }
@@ -125112,7 +125127,7 @@ pub unsafe fn LAPACKE_cpttrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpttrf_work(
                 n: lapack_int,
                 d: *mut f32,
@@ -125146,7 +125161,7 @@ pub unsafe fn LAPACKE_zpttrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpttrf_work(
                 n: lapack_int,
                 d: *mut f64,
@@ -125188,7 +125203,7 @@ pub unsafe fn LAPACKE_spttrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_spttrs_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -125234,7 +125249,7 @@ pub unsafe fn LAPACKE_dpttrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dpttrs_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -125282,7 +125297,7 @@ pub unsafe fn LAPACKE_cpttrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cpttrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -125331,7 +125346,7 @@ pub unsafe fn LAPACKE_zpttrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zpttrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -125386,7 +125401,7 @@ pub unsafe fn LAPACKE_ssbev_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssbev_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -125444,7 +125459,7 @@ pub unsafe fn LAPACKE_dsbev_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsbev_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -125510,7 +125525,7 @@ pub unsafe fn LAPACKE_ssbevd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssbevd_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -125596,7 +125611,7 @@ pub unsafe fn LAPACKE_dsbevd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsbevd_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -125721,7 +125736,7 @@ pub unsafe fn LAPACKE_ssbevx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssbevx_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -125862,7 +125877,7 @@ pub unsafe fn LAPACKE_dsbevx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsbevx_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -125960,7 +125975,7 @@ pub unsafe fn LAPACKE_ssbgst_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssbgst_work(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -126040,7 +126055,7 @@ pub unsafe fn LAPACKE_dsbgst_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsbgst_work(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -126122,7 +126137,7 @@ pub unsafe fn LAPACKE_ssbgv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssbgv_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -126206,7 +126221,7 @@ pub unsafe fn LAPACKE_dsbgv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsbgv_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -126316,7 +126331,7 @@ pub unsafe fn LAPACKE_ssbgvd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssbgvd_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -126432,7 +126447,7 @@ pub unsafe fn LAPACKE_dsbgvd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsbgvd_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -126572,7 +126587,7 @@ pub unsafe fn LAPACKE_ssbgvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssbgvx_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -126728,7 +126743,7 @@ pub unsafe fn LAPACKE_dsbgvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsbgvx_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -126830,7 +126845,7 @@ pub unsafe fn LAPACKE_ssbtrd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssbtrd_work(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -126893,7 +126908,7 @@ pub unsafe fn LAPACKE_dsbtrd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsbtrd_work(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -126954,7 +126969,7 @@ pub unsafe fn LAPACKE_ssfrk_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssfrk_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -127014,7 +127029,7 @@ pub unsafe fn LAPACKE_dsfrk_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsfrk_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -127070,7 +127085,7 @@ pub unsafe fn LAPACKE_sspcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sspcon_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -127122,7 +127137,7 @@ pub unsafe fn LAPACKE_dspcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dspcon_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -127172,7 +127187,7 @@ pub unsafe fn LAPACKE_cspcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cspcon_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -127221,7 +127236,7 @@ pub unsafe fn LAPACKE_zspcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zspcon_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -127272,7 +127287,7 @@ pub unsafe fn LAPACKE_sspev_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sspev_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -127324,7 +127339,7 @@ pub unsafe fn LAPACKE_dspev_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dspev_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -127382,7 +127397,7 @@ pub unsafe fn LAPACKE_sspevd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sspevd_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -127458,7 +127473,7 @@ pub unsafe fn LAPACKE_dspevd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dspevd_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -127567,7 +127582,7 @@ pub unsafe fn LAPACKE_sspevx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sspevx_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -127688,7 +127703,7 @@ pub unsafe fn LAPACKE_dspevx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dspevx_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -127764,7 +127779,7 @@ pub unsafe fn LAPACKE_sspgst_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sspgst_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -127807,7 +127822,7 @@ pub unsafe fn LAPACKE_dspgst_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dspgst_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -127860,7 +127875,7 @@ pub unsafe fn LAPACKE_sspgv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sspgv_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -127918,7 +127933,7 @@ pub unsafe fn LAPACKE_dspgv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dspgv_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -127984,7 +127999,7 @@ pub unsafe fn LAPACKE_sspgvd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sspgvd_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -128070,7 +128085,7 @@ pub unsafe fn LAPACKE_dspgvd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dspgvd_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -128189,7 +128204,7 @@ pub unsafe fn LAPACKE_sspgvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sspgvx_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -128320,7 +128335,7 @@ pub unsafe fn LAPACKE_dspgvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dspgvx_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -128420,7 +128435,7 @@ pub unsafe fn LAPACKE_ssprfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssprfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -128510,7 +128525,7 @@ pub unsafe fn LAPACKE_dsprfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsprfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -128600,7 +128615,7 @@ pub unsafe fn LAPACKE_csprfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csprfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -128690,7 +128705,7 @@ pub unsafe fn LAPACKE_zsprfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsprfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -128764,7 +128779,7 @@ pub unsafe fn LAPACKE_sspsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sspsv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -128813,7 +128828,7 @@ pub unsafe fn LAPACKE_dspsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dspsv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -128862,7 +128877,7 @@ pub unsafe fn LAPACKE_cspsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cspsv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -128911,7 +128926,7 @@ pub unsafe fn LAPACKE_zspsv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zspsv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -128998,7 +129013,7 @@ pub unsafe fn LAPACKE_sspsvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sspsvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -129114,7 +129129,7 @@ pub unsafe fn LAPACKE_dspsvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dspsvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -129230,7 +129245,7 @@ pub unsafe fn LAPACKE_cspsvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cspsvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -129346,7 +129361,7 @@ pub unsafe fn LAPACKE_zspsvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zspsvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -129422,7 +129437,7 @@ pub unsafe fn LAPACKE_ssptrd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssptrd_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -129468,7 +129483,7 @@ pub unsafe fn LAPACKE_dsptrd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsptrd_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -129510,7 +129525,7 @@ pub unsafe fn LAPACKE_ssptrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssptrf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -129550,7 +129565,7 @@ pub unsafe fn LAPACKE_dsptrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsptrf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -129590,7 +129605,7 @@ pub unsafe fn LAPACKE_csptrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csptrf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -129630,7 +129645,7 @@ pub unsafe fn LAPACKE_zsptrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsptrf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -129672,7 +129687,7 @@ pub unsafe fn LAPACKE_ssptri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssptri_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -129715,7 +129730,7 @@ pub unsafe fn LAPACKE_dsptri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsptri_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -129758,7 +129773,7 @@ pub unsafe fn LAPACKE_csptri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csptri_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -129801,7 +129816,7 @@ pub unsafe fn LAPACKE_zsptri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsptri_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -129848,7 +129863,7 @@ pub unsafe fn LAPACKE_ssptrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssptrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -129897,7 +129912,7 @@ pub unsafe fn LAPACKE_dsptrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsptrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -129946,7 +129961,7 @@ pub unsafe fn LAPACKE_csptrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csptrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -129995,7 +130010,7 @@ pub unsafe fn LAPACKE_zsptrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsptrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -130067,7 +130082,7 @@ pub unsafe fn LAPACKE_sstebz_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sstebz_work(
                 range: c_char,
                 order: c_char,
@@ -130153,7 +130168,7 @@ pub unsafe fn LAPACKE_dstebz_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dstebz_work(
                 range: c_char,
                 order: c_char,
@@ -130222,7 +130237,7 @@ pub unsafe fn LAPACKE_sstedc_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sstedc_work(
                 matrix_layout: c_int,
                 compz: c_char,
@@ -130282,7 +130297,7 @@ pub unsafe fn LAPACKE_dstedc_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dstedc_work(
                 matrix_layout: c_int,
                 compz: c_char,
@@ -130348,7 +130363,7 @@ pub unsafe fn LAPACKE_cstedc_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cstedc_work(
                 matrix_layout: c_int,
                 compz: c_char,
@@ -130430,7 +130445,7 @@ pub unsafe fn LAPACKE_zstedc_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zstedc_work(
                 matrix_layout: c_int,
                 compz: c_char,
@@ -130547,7 +130562,7 @@ pub unsafe fn LAPACKE_sstegr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sstegr_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -130678,7 +130693,7 @@ pub unsafe fn LAPACKE_dstegr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dstegr_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -130809,7 +130824,7 @@ pub unsafe fn LAPACKE_cstegr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cstegr_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -130940,7 +130955,7 @@ pub unsafe fn LAPACKE_zstegr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zstegr_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -131034,7 +131049,7 @@ pub unsafe fn LAPACKE_sstein_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sstein_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -131114,7 +131129,7 @@ pub unsafe fn LAPACKE_dstein_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dstein_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -131194,7 +131209,7 @@ pub unsafe fn LAPACKE_cstein_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cstein_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -131274,7 +131289,7 @@ pub unsafe fn LAPACKE_zstein_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zstein_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -131394,7 +131409,7 @@ pub unsafe fn LAPACKE_sstemr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sstemr_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -131530,7 +131545,7 @@ pub unsafe fn LAPACKE_dstemr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dstemr_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -131666,7 +131681,7 @@ pub unsafe fn LAPACKE_cstemr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cstemr_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -131802,7 +131817,7 @@ pub unsafe fn LAPACKE_zstemr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zstemr_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -131888,7 +131903,7 @@ pub unsafe fn LAPACKE_ssteqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssteqr_work(
                 matrix_layout: c_int,
                 compz: c_char,
@@ -131937,7 +131952,7 @@ pub unsafe fn LAPACKE_dsteqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsteqr_work(
                 matrix_layout: c_int,
                 compz: c_char,
@@ -131986,7 +132001,7 @@ pub unsafe fn LAPACKE_csteqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csteqr_work(
                 matrix_layout: c_int,
                 compz: c_char,
@@ -132035,7 +132050,7 @@ pub unsafe fn LAPACKE_zsteqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsteqr_work(
                 matrix_layout: c_int,
                 compz: c_char,
@@ -132066,7 +132081,7 @@ pub unsafe fn LAPACKE_ssterf_work(n: lapack_int, d: *mut f32, e: *mut f32) -> la
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssterf_work(n: lapack_int, d: *mut f32, e: *mut f32) -> lapack_int;
         }
         unsafe { LAPACKE_ssterf_work(n, d, e) }
@@ -132088,7 +132103,7 @@ pub unsafe fn LAPACKE_dsterf_work(n: lapack_int, d: *mut f64, e: *mut f64) -> la
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsterf_work(n: lapack_int, d: *mut f64, e: *mut f64) -> lapack_int;
         }
         unsafe { LAPACKE_dsterf_work(n, d, e) }
@@ -132128,7 +132143,7 @@ pub unsafe fn LAPACKE_sstev_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sstev_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -132177,7 +132192,7 @@ pub unsafe fn LAPACKE_dstev_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dstev_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -132232,7 +132247,7 @@ pub unsafe fn LAPACKE_sstevd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sstevd_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -132292,7 +132307,7 @@ pub unsafe fn LAPACKE_dstevd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dstevd_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -132393,7 +132408,7 @@ pub unsafe fn LAPACKE_sstevr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sstevr_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -132524,7 +132539,7 @@ pub unsafe fn LAPACKE_dstevr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dstevr_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -132649,7 +132664,7 @@ pub unsafe fn LAPACKE_sstevx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sstevx_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -132770,7 +132785,7 @@ pub unsafe fn LAPACKE_dstevx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dstevx_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -132854,7 +132869,7 @@ pub unsafe fn LAPACKE_ssycon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssycon_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -132911,7 +132926,7 @@ pub unsafe fn LAPACKE_dsycon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsycon_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -132966,7 +132981,7 @@ pub unsafe fn LAPACKE_csycon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csycon_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -133018,7 +133033,7 @@ pub unsafe fn LAPACKE_zsycon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsycon_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -133070,7 +133085,7 @@ pub unsafe fn LAPACKE_ssyequb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssyequb_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -133122,7 +133137,7 @@ pub unsafe fn LAPACKE_dsyequb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsyequb_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -133174,7 +133189,7 @@ pub unsafe fn LAPACKE_csyequb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csyequb_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -133226,7 +133241,7 @@ pub unsafe fn LAPACKE_zsyequb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsyequb_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -133278,7 +133293,7 @@ pub unsafe fn LAPACKE_ssyev_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssyev_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -133330,7 +133345,7 @@ pub unsafe fn LAPACKE_dsyev_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsyev_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -133386,7 +133401,7 @@ pub unsafe fn LAPACKE_ssyevd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssyevd_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -133446,7 +133461,7 @@ pub unsafe fn LAPACKE_dsyevd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsyevd_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -133550,7 +133565,7 @@ pub unsafe fn LAPACKE_ssyevr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssyevr_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -133686,7 +133701,7 @@ pub unsafe fn LAPACKE_dsyevr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsyevr_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -133819,7 +133834,7 @@ pub unsafe fn LAPACKE_ssyevx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssyevx_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -133950,7 +133965,7 @@ pub unsafe fn LAPACKE_dsyevx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsyevx_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -134034,7 +134049,7 @@ pub unsafe fn LAPACKE_ssygst_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssygst_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -134083,7 +134098,7 @@ pub unsafe fn LAPACKE_dsygst_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsygst_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -134140,7 +134155,7 @@ pub unsafe fn LAPACKE_ssygv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssygv_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -134203,7 +134218,7 @@ pub unsafe fn LAPACKE_dsygv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsygv_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -134272,7 +134287,7 @@ pub unsafe fn LAPACKE_ssygvd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssygvd_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -134358,7 +134373,7 @@ pub unsafe fn LAPACKE_dsygvd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsygvd_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -134486,7 +134501,7 @@ pub unsafe fn LAPACKE_ssygvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssygvx_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -134632,7 +134647,7 @@ pub unsafe fn LAPACKE_dsygvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsygvx_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -134760,7 +134775,7 @@ pub unsafe fn LAPACKE_ssyrfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssyrfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -134876,7 +134891,7 @@ pub unsafe fn LAPACKE_dsyrfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsyrfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -134992,7 +135007,7 @@ pub unsafe fn LAPACKE_csyrfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csyrfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -135108,7 +135123,7 @@ pub unsafe fn LAPACKE_zsyrfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsyrfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -135245,7 +135260,7 @@ pub unsafe fn LAPACKE_ssyrfsx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssyrfsx_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -135396,7 +135411,7 @@ pub unsafe fn LAPACKE_dsyrfsx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsyrfsx_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -135547,7 +135562,7 @@ pub unsafe fn LAPACKE_csyrfsx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csyrfsx_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -135698,7 +135713,7 @@ pub unsafe fn LAPACKE_zsyrfsx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsyrfsx_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -135796,7 +135811,7 @@ pub unsafe fn LAPACKE_ssysv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssysv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -135856,7 +135871,7 @@ pub unsafe fn LAPACKE_dsysv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsysv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -135916,7 +135931,7 @@ pub unsafe fn LAPACKE_csysv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csysv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -135976,7 +135991,7 @@ pub unsafe fn LAPACKE_zsysv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsysv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -136077,7 +136092,7 @@ pub unsafe fn LAPACKE_ssysvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssysvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -136208,7 +136223,7 @@ pub unsafe fn LAPACKE_dsysvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsysvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -136339,7 +136354,7 @@ pub unsafe fn LAPACKE_csysvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csysvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -136470,7 +136485,7 @@ pub unsafe fn LAPACKE_zsysvx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsysvx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -136619,7 +136634,7 @@ pub unsafe fn LAPACKE_ssysvxx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssysvxx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -136780,7 +136795,7 @@ pub unsafe fn LAPACKE_dsysvxx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsysvxx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -136941,7 +136956,7 @@ pub unsafe fn LAPACKE_csysvxx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csysvxx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -137102,7 +137117,7 @@ pub unsafe fn LAPACKE_zsysvxx_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsysvxx_work(
                 matrix_layout: c_int,
                 fact: c_char,
@@ -137202,7 +137217,7 @@ pub unsafe fn LAPACKE_ssytrd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytrd_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -137257,7 +137272,7 @@ pub unsafe fn LAPACKE_dsytrd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytrd_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -137308,7 +137323,7 @@ pub unsafe fn LAPACKE_ssytrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytrf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -137357,7 +137372,7 @@ pub unsafe fn LAPACKE_dsytrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytrf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -137406,7 +137421,7 @@ pub unsafe fn LAPACKE_csytrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytrf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -137455,7 +137470,7 @@ pub unsafe fn LAPACKE_zsytrf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytrf_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -137502,7 +137517,7 @@ pub unsafe fn LAPACKE_ssytri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytri_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -137548,7 +137563,7 @@ pub unsafe fn LAPACKE_dsytri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytri_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -137594,7 +137609,7 @@ pub unsafe fn LAPACKE_csytri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytri_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -137640,7 +137655,7 @@ pub unsafe fn LAPACKE_zsytri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytri_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -137690,7 +137705,7 @@ pub unsafe fn LAPACKE_ssytrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -137742,7 +137757,7 @@ pub unsafe fn LAPACKE_dsytrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -137794,7 +137809,7 @@ pub unsafe fn LAPACKE_csytrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -137846,7 +137861,7 @@ pub unsafe fn LAPACKE_zsytrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -137902,7 +137917,7 @@ pub unsafe fn LAPACKE_stbcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stbcon_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -137974,7 +137989,7 @@ pub unsafe fn LAPACKE_dtbcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtbcon_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -138046,7 +138061,7 @@ pub unsafe fn LAPACKE_ctbcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctbcon_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -138118,7 +138133,7 @@ pub unsafe fn LAPACKE_ztbcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztbcon_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -138222,7 +138237,7 @@ pub unsafe fn LAPACKE_stbrfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stbrfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -138338,7 +138353,7 @@ pub unsafe fn LAPACKE_dtbrfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtbrfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -138454,7 +138469,7 @@ pub unsafe fn LAPACKE_ctbrfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctbrfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -138570,7 +138585,7 @@ pub unsafe fn LAPACKE_ztbrfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztbrfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -138654,7 +138669,7 @@ pub unsafe fn LAPACKE_stbtrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stbtrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -138714,7 +138729,7 @@ pub unsafe fn LAPACKE_dtbtrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtbtrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -138774,7 +138789,7 @@ pub unsafe fn LAPACKE_ctbtrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctbtrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -138834,7 +138849,7 @@ pub unsafe fn LAPACKE_ztbtrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztbtrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -138896,7 +138911,7 @@ pub unsafe fn LAPACKE_stfsm_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stfsm_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -138972,7 +138987,7 @@ pub unsafe fn LAPACKE_dtfsm_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtfsm_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -139048,7 +139063,7 @@ pub unsafe fn LAPACKE_ctfsm_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctfsm_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -139124,7 +139139,7 @@ pub unsafe fn LAPACKE_ztfsm_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztfsm_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -139188,7 +139203,7 @@ pub unsafe fn LAPACKE_stftri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stftri_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -139231,7 +139246,7 @@ pub unsafe fn LAPACKE_dtftri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtftri_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -139274,7 +139289,7 @@ pub unsafe fn LAPACKE_ctftri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctftri_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -139317,7 +139332,7 @@ pub unsafe fn LAPACKE_ztftri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztftri_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -139360,7 +139375,7 @@ pub unsafe fn LAPACKE_stfttp_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stfttp_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -139403,7 +139418,7 @@ pub unsafe fn LAPACKE_dtfttp_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtfttp_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -139446,7 +139461,7 @@ pub unsafe fn LAPACKE_ctfttp_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctfttp_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -139489,7 +139504,7 @@ pub unsafe fn LAPACKE_ztfttp_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztfttp_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -139534,7 +139549,7 @@ pub unsafe fn LAPACKE_stfttr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stfttr_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -139580,7 +139595,7 @@ pub unsafe fn LAPACKE_dtfttr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtfttr_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -139626,7 +139641,7 @@ pub unsafe fn LAPACKE_ctfttr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctfttr_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -139672,7 +139687,7 @@ pub unsafe fn LAPACKE_ztfttr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztfttr_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -139755,7 +139770,7 @@ pub unsafe fn LAPACKE_stgevc_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stgevc_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -139866,7 +139881,7 @@ pub unsafe fn LAPACKE_dtgevc_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtgevc_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -139980,7 +139995,7 @@ pub unsafe fn LAPACKE_ctgevc_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctgevc_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -140096,7 +140111,7 @@ pub unsafe fn LAPACKE_ztgevc_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztgevc_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -140209,7 +140224,7 @@ pub unsafe fn LAPACKE_stgexc_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stgexc_work(
                 matrix_layout: c_int,
                 wantq: lapack_int,
@@ -140320,7 +140335,7 @@ pub unsafe fn LAPACKE_dtgexc_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtgexc_work(
                 matrix_layout: c_int,
                 wantq: lapack_int,
@@ -140408,7 +140423,7 @@ pub unsafe fn LAPACKE_ctgexc_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctgexc_work(
                 matrix_layout: c_int,
                 wantq: lapack_int,
@@ -140492,7 +140507,7 @@ pub unsafe fn LAPACKE_ztgexc_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztgexc_work(
                 matrix_layout: c_int,
                 wantq: lapack_int,
@@ -140626,7 +140641,7 @@ pub unsafe fn LAPACKE_stgsen_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stgsen_work(
                 matrix_layout: c_int,
                 ijob: lapack_int,
@@ -140782,7 +140797,7 @@ pub unsafe fn LAPACKE_dtgsen_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtgsen_work(
                 matrix_layout: c_int,
                 ijob: lapack_int,
@@ -140935,7 +140950,7 @@ pub unsafe fn LAPACKE_ctgsen_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctgsen_work(
                 matrix_layout: c_int,
                 ijob: lapack_int,
@@ -141086,7 +141101,7 @@ pub unsafe fn LAPACKE_ztgsen_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztgsen_work(
                 matrix_layout: c_int,
                 ijob: lapack_int,
@@ -141240,7 +141255,7 @@ pub unsafe fn LAPACKE_stgsja_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stgsja_work(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -141396,7 +141411,7 @@ pub unsafe fn LAPACKE_dtgsja_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtgsja_work(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -141552,7 +141567,7 @@ pub unsafe fn LAPACKE_ctgsja_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctgsja_work(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -141708,7 +141723,7 @@ pub unsafe fn LAPACKE_ztgsja_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztgsja_work(
                 matrix_layout: c_int,
                 jobu: c_char,
@@ -141849,7 +141864,7 @@ pub unsafe fn LAPACKE_stgsna_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stgsna_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -141980,7 +141995,7 @@ pub unsafe fn LAPACKE_dtgsna_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtgsna_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -142111,7 +142126,7 @@ pub unsafe fn LAPACKE_ctgsna_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctgsna_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -142242,7 +142257,7 @@ pub unsafe fn LAPACKE_ztgsna_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztgsna_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -142379,7 +142394,7 @@ pub unsafe fn LAPACKE_stgsyl_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stgsyl_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -142520,7 +142535,7 @@ pub unsafe fn LAPACKE_dtgsyl_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtgsyl_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -142661,7 +142676,7 @@ pub unsafe fn LAPACKE_ctgsyl_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctgsyl_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -142802,7 +142817,7 @@ pub unsafe fn LAPACKE_ztgsyl_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztgsyl_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -142892,7 +142907,7 @@ pub unsafe fn LAPACKE_stpcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stpcon_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -142944,7 +142959,7 @@ pub unsafe fn LAPACKE_dtpcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtpcon_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -142996,7 +143011,7 @@ pub unsafe fn LAPACKE_ctpcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctpcon_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -143048,7 +143063,7 @@ pub unsafe fn LAPACKE_ztpcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztpcon_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -143130,7 +143145,7 @@ pub unsafe fn LAPACKE_stprfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stprfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -143236,7 +143251,7 @@ pub unsafe fn LAPACKE_dtprfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtprfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -143342,7 +143357,7 @@ pub unsafe fn LAPACKE_ctprfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctprfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -143448,7 +143463,7 @@ pub unsafe fn LAPACKE_ztprfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztprfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -143516,7 +143531,7 @@ pub unsafe fn LAPACKE_stptri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stptri_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -143556,7 +143571,7 @@ pub unsafe fn LAPACKE_dtptri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtptri_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -143596,7 +143611,7 @@ pub unsafe fn LAPACKE_ctptri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctptri_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -143636,7 +143651,7 @@ pub unsafe fn LAPACKE_ztptri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztptri_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -143684,7 +143699,7 @@ pub unsafe fn LAPACKE_stptrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stptrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -143736,7 +143751,7 @@ pub unsafe fn LAPACKE_dtptrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtptrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -143788,7 +143803,7 @@ pub unsafe fn LAPACKE_ctptrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctptrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -143840,7 +143855,7 @@ pub unsafe fn LAPACKE_ztptrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztptrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -143886,7 +143901,7 @@ pub unsafe fn LAPACKE_stpttf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stpttf_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -143929,7 +143944,7 @@ pub unsafe fn LAPACKE_dtpttf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtpttf_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -143972,7 +143987,7 @@ pub unsafe fn LAPACKE_ctpttf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctpttf_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -144015,7 +144030,7 @@ pub unsafe fn LAPACKE_ztpttf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztpttf_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -144058,7 +144073,7 @@ pub unsafe fn LAPACKE_stpttr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stpttr_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -144101,7 +144116,7 @@ pub unsafe fn LAPACKE_dtpttr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtpttr_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -144144,7 +144159,7 @@ pub unsafe fn LAPACKE_ctpttr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctpttr_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -144187,7 +144202,7 @@ pub unsafe fn LAPACKE_ztpttr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztpttr_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -144238,7 +144253,7 @@ pub unsafe fn LAPACKE_strcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_strcon_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -144295,7 +144310,7 @@ pub unsafe fn LAPACKE_dtrcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtrcon_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -144352,7 +144367,7 @@ pub unsafe fn LAPACKE_ctrcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctrcon_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -144409,7 +144424,7 @@ pub unsafe fn LAPACKE_ztrcon_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztrcon_work(
                 matrix_layout: c_int,
                 norm: c_char,
@@ -144476,7 +144491,7 @@ pub unsafe fn LAPACKE_strevc_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_strevc_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -144562,7 +144577,7 @@ pub unsafe fn LAPACKE_dtrevc_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtrevc_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -144666,7 +144681,7 @@ pub unsafe fn LAPACKE_ctrevc_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctrevc_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -144772,7 +144787,7 @@ pub unsafe fn LAPACKE_ztrevc_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztrevc_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -144850,7 +144865,7 @@ pub unsafe fn LAPACKE_strexc_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_strexc_work(
                 matrix_layout: c_int,
                 compq: c_char,
@@ -144905,7 +144920,7 @@ pub unsafe fn LAPACKE_dtrexc_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtrexc_work(
                 matrix_layout: c_int,
                 compq: c_char,
@@ -144958,7 +144973,7 @@ pub unsafe fn LAPACKE_ctrexc_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctrexc_work(
                 matrix_layout: c_int,
                 compq: c_char,
@@ -145010,7 +145025,7 @@ pub unsafe fn LAPACKE_ztrexc_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztrexc_work(
                 matrix_layout: c_int,
                 compq: c_char,
@@ -145095,7 +145110,7 @@ pub unsafe fn LAPACKE_strrfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_strrfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -145206,7 +145221,7 @@ pub unsafe fn LAPACKE_dtrrfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtrrfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -145317,7 +145332,7 @@ pub unsafe fn LAPACKE_ctrrfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctrrfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -145428,7 +145443,7 @@ pub unsafe fn LAPACKE_ztrrfs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztrrfs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -145545,7 +145560,7 @@ pub unsafe fn LAPACKE_strsen_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_strsen_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -145666,7 +145681,7 @@ pub unsafe fn LAPACKE_dtrsen_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtrsen_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -145762,7 +145777,7 @@ pub unsafe fn LAPACKE_ctrsen_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctrsen_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -145852,7 +145867,7 @@ pub unsafe fn LAPACKE_ztrsen_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztrsen_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -145967,7 +145982,7 @@ pub unsafe fn LAPACKE_strsna_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_strsna_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -146088,7 +146103,7 @@ pub unsafe fn LAPACKE_dtrsna_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtrsna_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -146209,7 +146224,7 @@ pub unsafe fn LAPACKE_ctrsna_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctrsna_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -146330,7 +146345,7 @@ pub unsafe fn LAPACKE_ztrsna_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztrsna_work(
                 matrix_layout: c_int,
                 job: c_char,
@@ -146420,7 +146435,7 @@ pub unsafe fn LAPACKE_strsyl_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_strsyl_work(
                 matrix_layout: c_int,
                 trana: c_char,
@@ -146500,7 +146515,7 @@ pub unsafe fn LAPACKE_dtrsyl_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtrsyl_work(
                 matrix_layout: c_int,
                 trana: c_char,
@@ -146580,7 +146595,7 @@ pub unsafe fn LAPACKE_ctrsyl_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctrsyl_work(
                 matrix_layout: c_int,
                 trana: c_char,
@@ -146660,7 +146675,7 @@ pub unsafe fn LAPACKE_ztrsyl_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztrsyl_work(
                 matrix_layout: c_int,
                 trana: c_char,
@@ -146768,7 +146783,7 @@ pub unsafe fn LAPACKE_strsyl3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_strsyl3_work(
                 matrix_layout: c_int,
                 trana: c_char,
@@ -146884,7 +146899,7 @@ pub unsafe fn LAPACKE_dtrsyl3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtrsyl3_work(
                 matrix_layout: c_int,
                 trana: c_char,
@@ -146994,7 +147009,7 @@ pub unsafe fn LAPACKE_ctrsyl3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctrsyl3_work(
                 matrix_layout: c_int,
                 trana: c_char,
@@ -147100,7 +147115,7 @@ pub unsafe fn LAPACKE_ztrsyl3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztrsyl3_work(
                 matrix_layout: c_int,
                 trana: c_char,
@@ -147170,7 +147185,7 @@ pub unsafe fn LAPACKE_strtri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_strtri_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -147213,7 +147228,7 @@ pub unsafe fn LAPACKE_dtrtri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtrtri_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -147256,7 +147271,7 @@ pub unsafe fn LAPACKE_ctrtri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctrtri_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -147299,7 +147314,7 @@ pub unsafe fn LAPACKE_ztrtri_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztrtri_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -147350,7 +147365,7 @@ pub unsafe fn LAPACKE_strtrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_strtrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -147405,7 +147420,7 @@ pub unsafe fn LAPACKE_dtrtrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtrtrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -147460,7 +147475,7 @@ pub unsafe fn LAPACKE_ctrtrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctrtrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -147515,7 +147530,7 @@ pub unsafe fn LAPACKE_ztrtrs_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztrtrs_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -147564,7 +147579,7 @@ pub unsafe fn LAPACKE_strttf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_strttf_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -147610,7 +147625,7 @@ pub unsafe fn LAPACKE_dtrttf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtrttf_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -147656,7 +147671,7 @@ pub unsafe fn LAPACKE_ctrttf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctrttf_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -147702,7 +147717,7 @@ pub unsafe fn LAPACKE_ztrttf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztrttf_work(
                 matrix_layout: c_int,
                 transr: c_char,
@@ -147746,7 +147761,7 @@ pub unsafe fn LAPACKE_strttp_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_strttp_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -147789,7 +147804,7 @@ pub unsafe fn LAPACKE_dtrttp_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtrttp_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -147832,7 +147847,7 @@ pub unsafe fn LAPACKE_ctrttp_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctrttp_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -147875,7 +147890,7 @@ pub unsafe fn LAPACKE_ztrttp_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztrttp_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -147922,7 +147937,7 @@ pub unsafe fn LAPACKE_stzrzf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stzrzf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -147971,7 +147986,7 @@ pub unsafe fn LAPACKE_dtzrzf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtzrzf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -148020,7 +148035,7 @@ pub unsafe fn LAPACKE_ctzrzf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctzrzf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -148069,7 +148084,7 @@ pub unsafe fn LAPACKE_ztzrzf_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztzrzf_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -148122,7 +148137,7 @@ pub unsafe fn LAPACKE_cungbr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cungbr_work(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -148177,7 +148192,7 @@ pub unsafe fn LAPACKE_zungbr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zungbr_work(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -148230,7 +148245,7 @@ pub unsafe fn LAPACKE_cunghr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cunghr_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -148282,7 +148297,7 @@ pub unsafe fn LAPACKE_zunghr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zunghr_work(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -148334,7 +148349,7 @@ pub unsafe fn LAPACKE_cunglq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cunglq_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -148386,7 +148401,7 @@ pub unsafe fn LAPACKE_zunglq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zunglq_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -148438,7 +148453,7 @@ pub unsafe fn LAPACKE_cungql_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cungql_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -148490,7 +148505,7 @@ pub unsafe fn LAPACKE_zungql_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zungql_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -148542,7 +148557,7 @@ pub unsafe fn LAPACKE_cungqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cungqr_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -148594,7 +148609,7 @@ pub unsafe fn LAPACKE_zungqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zungqr_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -148646,7 +148661,7 @@ pub unsafe fn LAPACKE_cungrq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cungrq_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -148698,7 +148713,7 @@ pub unsafe fn LAPACKE_zungrq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zungrq_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -148748,7 +148763,7 @@ pub unsafe fn LAPACKE_cungtr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cungtr_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -148797,7 +148812,7 @@ pub unsafe fn LAPACKE_zungtr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zungtr_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -148852,7 +148867,7 @@ pub unsafe fn LAPACKE_cungtsqr_row_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cungtsqr_row_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -148912,7 +148927,7 @@ pub unsafe fn LAPACKE_zungtsqr_row_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zungtsqr_row_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -148978,7 +148993,7 @@ pub unsafe fn LAPACKE_cunmbr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cunmbr_work(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -149062,7 +149077,7 @@ pub unsafe fn LAPACKE_zunmbr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zunmbr_work(
                 matrix_layout: c_int,
                 vect: c_char,
@@ -149146,7 +149161,7 @@ pub unsafe fn LAPACKE_cunmhr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cunmhr_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -149230,7 +149245,7 @@ pub unsafe fn LAPACKE_zunmhr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zunmhr_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -149312,7 +149327,7 @@ pub unsafe fn LAPACKE_cunmlq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cunmlq_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -149392,7 +149407,7 @@ pub unsafe fn LAPACKE_zunmlq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zunmlq_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -149472,7 +149487,7 @@ pub unsafe fn LAPACKE_cunmql_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cunmql_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -149552,7 +149567,7 @@ pub unsafe fn LAPACKE_zunmql_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zunmql_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -149632,7 +149647,7 @@ pub unsafe fn LAPACKE_cunmqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cunmqr_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -149712,7 +149727,7 @@ pub unsafe fn LAPACKE_zunmqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zunmqr_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -149792,7 +149807,7 @@ pub unsafe fn LAPACKE_cunmrq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cunmrq_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -149872,7 +149887,7 @@ pub unsafe fn LAPACKE_zunmrq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zunmrq_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -149954,7 +149969,7 @@ pub unsafe fn LAPACKE_cunmrz_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cunmrz_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -150038,7 +150053,7 @@ pub unsafe fn LAPACKE_zunmrz_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zunmrz_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -150120,7 +150135,7 @@ pub unsafe fn LAPACKE_cunmtr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cunmtr_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -150200,7 +150215,7 @@ pub unsafe fn LAPACKE_zunmtr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zunmtr_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -150270,7 +150285,7 @@ pub unsafe fn LAPACKE_cupgtr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cupgtr_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -150319,7 +150334,7 @@ pub unsafe fn LAPACKE_zupgtr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zupgtr_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -150374,7 +150389,7 @@ pub unsafe fn LAPACKE_cupmtr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cupmtr_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -150434,7 +150449,7 @@ pub unsafe fn LAPACKE_zupmtr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zupmtr_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -150486,7 +150501,7 @@ pub unsafe fn LAPACKE_claghe(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_claghe(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -150532,7 +150547,7 @@ pub unsafe fn LAPACKE_zlaghe(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlaghe(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -150578,7 +150593,7 @@ pub unsafe fn LAPACKE_slagsy(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slagsy(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -150624,7 +150639,7 @@ pub unsafe fn LAPACKE_dlagsy(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlagsy(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -150670,7 +150685,7 @@ pub unsafe fn LAPACKE_clagsy(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clagsy(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -150716,7 +150731,7 @@ pub unsafe fn LAPACKE_zlagsy(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlagsy(
                 matrix_layout: c_int,
                 n: lapack_int,
@@ -150762,7 +150777,7 @@ pub unsafe fn LAPACKE_slapmr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slapmr(
                 matrix_layout: c_int,
                 forwrd: lapack_int,
@@ -150808,7 +150823,7 @@ pub unsafe fn LAPACKE_dlapmr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlapmr(
                 matrix_layout: c_int,
                 forwrd: lapack_int,
@@ -150854,7 +150869,7 @@ pub unsafe fn LAPACKE_clapmr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clapmr(
                 matrix_layout: c_int,
                 forwrd: lapack_int,
@@ -150900,7 +150915,7 @@ pub unsafe fn LAPACKE_zlapmr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlapmr(
                 matrix_layout: c_int,
                 forwrd: lapack_int,
@@ -150946,7 +150961,7 @@ pub unsafe fn LAPACKE_slapmt(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slapmt(
                 matrix_layout: c_int,
                 forwrd: lapack_int,
@@ -150992,7 +151007,7 @@ pub unsafe fn LAPACKE_dlapmt(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlapmt(
                 matrix_layout: c_int,
                 forwrd: lapack_int,
@@ -151038,7 +151053,7 @@ pub unsafe fn LAPACKE_clapmt(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_clapmt(
                 matrix_layout: c_int,
                 forwrd: lapack_int,
@@ -151084,7 +151099,7 @@ pub unsafe fn LAPACKE_zlapmt(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zlapmt(
                 matrix_layout: c_int,
                 forwrd: lapack_int,
@@ -151114,7 +151129,7 @@ pub unsafe fn LAPACKE_slapy2(x: f32, y: f32) -> f32 {
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slapy2(x: f32, y: f32) -> f32;
         }
         unsafe { LAPACKE_slapy2(x, y) }
@@ -151136,7 +151151,7 @@ pub unsafe fn LAPACKE_dlapy2(x: f64, y: f64) -> f64 {
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlapy2(x: f64, y: f64) -> f64;
         }
         unsafe { LAPACKE_dlapy2(x, y) }
@@ -151158,7 +151173,7 @@ pub unsafe fn LAPACKE_slapy3(x: f32, y: f32, z: f32) -> f32 {
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slapy3(x: f32, y: f32, z: f32) -> f32;
         }
         unsafe { LAPACKE_slapy3(x, y, z) }
@@ -151180,7 +151195,7 @@ pub unsafe fn LAPACKE_dlapy3(x: f64, y: f64, z: f64) -> f64 {
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlapy3(x: f64, y: f64, z: f64) -> f64;
         }
         unsafe { LAPACKE_dlapy3(x, y, z) }
@@ -151214,7 +151229,7 @@ pub unsafe fn LAPACKE_slartgp(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slartgp(
                 f: f32,
                 g: f32,
@@ -151254,7 +151269,7 @@ pub unsafe fn LAPACKE_dlartgp(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlartgp(
                 f: f64,
                 g: f64,
@@ -151294,7 +151309,7 @@ pub unsafe fn LAPACKE_slartgs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_slartgs(
                 x: f32,
                 y: f32,
@@ -151334,7 +151349,7 @@ pub unsafe fn LAPACKE_dlartgs(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dlartgs(
                 x: f64,
                 y: f64,
@@ -151448,7 +151463,7 @@ pub unsafe fn LAPACKE_cbbcsd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cbbcsd(
                 matrix_layout: c_int,
                 jobu1: c_char,
@@ -151620,7 +151635,7 @@ pub unsafe fn LAPACKE_cbbcsd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cbbcsd_work(
                 matrix_layout: c_int,
                 jobu1: c_char,
@@ -151720,7 +151735,7 @@ pub unsafe fn LAPACKE_cheswapr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cheswapr(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -151766,7 +151781,7 @@ pub unsafe fn LAPACKE_cheswapr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cheswapr_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -151810,7 +151825,7 @@ pub unsafe fn LAPACKE_chetri2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetri2(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -151857,7 +151872,7 @@ pub unsafe fn LAPACKE_chetri2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetri2_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -151904,7 +151919,7 @@ pub unsafe fn LAPACKE_chetri2x(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetri2x(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -151952,7 +151967,7 @@ pub unsafe fn LAPACKE_chetri2x_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetri2x_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -152003,7 +152018,7 @@ pub unsafe fn LAPACKE_chetrs2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetrs2(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -152057,7 +152072,7 @@ pub unsafe fn LAPACKE_chetrs2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetrs2_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -152108,7 +152123,7 @@ pub unsafe fn LAPACKE_csyconv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csyconv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -152157,7 +152172,7 @@ pub unsafe fn LAPACKE_csyconv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csyconv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -152204,7 +152219,7 @@ pub unsafe fn LAPACKE_csyswapr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csyswapr(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -152250,7 +152265,7 @@ pub unsafe fn LAPACKE_csyswapr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csyswapr_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -152294,7 +152309,7 @@ pub unsafe fn LAPACKE_csytri2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytri2(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -152341,7 +152356,7 @@ pub unsafe fn LAPACKE_csytri2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytri2_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -152388,7 +152403,7 @@ pub unsafe fn LAPACKE_csytri2x(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytri2x(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -152436,7 +152451,7 @@ pub unsafe fn LAPACKE_csytri2x_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytri2x_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -152487,7 +152502,7 @@ pub unsafe fn LAPACKE_csytrs2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytrs2(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -152541,7 +152556,7 @@ pub unsafe fn LAPACKE_csytrs2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytrs2_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -152639,7 +152654,7 @@ pub unsafe fn LAPACKE_cunbdb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cunbdb(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -152776,7 +152791,7 @@ pub unsafe fn LAPACKE_cunbdb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cunbdb_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -152932,7 +152947,7 @@ pub unsafe fn LAPACKE_cuncsd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cuncsd(
                 matrix_layout: c_int,
                 jobu1: c_char,
@@ -153113,7 +153128,7 @@ pub unsafe fn LAPACKE_cuncsd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cuncsd_work(
                 matrix_layout: c_int,
                 jobu1: c_char,
@@ -153262,7 +153277,7 @@ pub unsafe fn LAPACKE_cuncsd2by1(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cuncsd2by1(
                 matrix_layout: c_int,
                 jobu1: c_char,
@@ -153398,7 +153413,7 @@ pub unsafe fn LAPACKE_cuncsd2by1_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cuncsd2by1_work(
                 matrix_layout: c_int,
                 jobu1: c_char,
@@ -153556,7 +153571,7 @@ pub unsafe fn LAPACKE_dbbcsd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dbbcsd(
                 matrix_layout: c_int,
                 jobu1: c_char,
@@ -153728,7 +153743,7 @@ pub unsafe fn LAPACKE_dbbcsd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dbbcsd_work(
                 matrix_layout: c_int,
                 jobu1: c_char,
@@ -153877,7 +153892,7 @@ pub unsafe fn LAPACKE_dorbdb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dorbdb(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -154014,7 +154029,7 @@ pub unsafe fn LAPACKE_dorbdb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dorbdb_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -154170,7 +154185,7 @@ pub unsafe fn LAPACKE_dorcsd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dorcsd(
                 matrix_layout: c_int,
                 jobu1: c_char,
@@ -154345,7 +154360,7 @@ pub unsafe fn LAPACKE_dorcsd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dorcsd_work(
                 matrix_layout: c_int,
                 jobu1: c_char,
@@ -154490,7 +154505,7 @@ pub unsafe fn LAPACKE_dorcsd2by1(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dorcsd2by1(
                 matrix_layout: c_int,
                 jobu1: c_char,
@@ -154620,7 +154635,7 @@ pub unsafe fn LAPACKE_dorcsd2by1_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dorcsd2by1_work(
                 matrix_layout: c_int,
                 jobu1: c_char,
@@ -154706,7 +154721,7 @@ pub unsafe fn LAPACKE_dsyconv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsyconv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -154755,7 +154770,7 @@ pub unsafe fn LAPACKE_dsyconv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsyconv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -154802,7 +154817,7 @@ pub unsafe fn LAPACKE_dsyswapr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsyswapr(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -154848,7 +154863,7 @@ pub unsafe fn LAPACKE_dsyswapr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsyswapr_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -154892,7 +154907,7 @@ pub unsafe fn LAPACKE_dsytri2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytri2(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -154939,7 +154954,7 @@ pub unsafe fn LAPACKE_dsytri2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytri2_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -154986,7 +155001,7 @@ pub unsafe fn LAPACKE_dsytri2x(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytri2x(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -155034,7 +155049,7 @@ pub unsafe fn LAPACKE_dsytri2x_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytri2x_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -155085,7 +155100,7 @@ pub unsafe fn LAPACKE_dsytrs2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytrs2(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -155139,7 +155154,7 @@ pub unsafe fn LAPACKE_dsytrs2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytrs2_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -155258,7 +155273,7 @@ pub unsafe fn LAPACKE_sbbcsd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sbbcsd(
                 matrix_layout: c_int,
                 jobu1: c_char,
@@ -155430,7 +155445,7 @@ pub unsafe fn LAPACKE_sbbcsd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sbbcsd_work(
                 matrix_layout: c_int,
                 jobu1: c_char,
@@ -155579,7 +155594,7 @@ pub unsafe fn LAPACKE_sorbdb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sorbdb(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -155716,7 +155731,7 @@ pub unsafe fn LAPACKE_sorbdb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sorbdb_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -155872,7 +155887,7 @@ pub unsafe fn LAPACKE_sorcsd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sorcsd(
                 matrix_layout: c_int,
                 jobu1: c_char,
@@ -156047,7 +156062,7 @@ pub unsafe fn LAPACKE_sorcsd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sorcsd_work(
                 matrix_layout: c_int,
                 jobu1: c_char,
@@ -156192,7 +156207,7 @@ pub unsafe fn LAPACKE_sorcsd2by1(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sorcsd2by1(
                 matrix_layout: c_int,
                 jobu1: c_char,
@@ -156322,7 +156337,7 @@ pub unsafe fn LAPACKE_sorcsd2by1_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sorcsd2by1_work(
                 matrix_layout: c_int,
                 jobu1: c_char,
@@ -156408,7 +156423,7 @@ pub unsafe fn LAPACKE_ssyconv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssyconv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -156457,7 +156472,7 @@ pub unsafe fn LAPACKE_ssyconv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssyconv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -156504,7 +156519,7 @@ pub unsafe fn LAPACKE_ssyswapr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssyswapr(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -156550,7 +156565,7 @@ pub unsafe fn LAPACKE_ssyswapr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssyswapr_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -156594,7 +156609,7 @@ pub unsafe fn LAPACKE_ssytri2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytri2(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -156641,7 +156656,7 @@ pub unsafe fn LAPACKE_ssytri2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytri2_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -156688,7 +156703,7 @@ pub unsafe fn LAPACKE_ssytri2x(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytri2x(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -156736,7 +156751,7 @@ pub unsafe fn LAPACKE_ssytri2x_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytri2x_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -156787,7 +156802,7 @@ pub unsafe fn LAPACKE_ssytrs2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytrs2(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -156841,7 +156856,7 @@ pub unsafe fn LAPACKE_ssytrs2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytrs2_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -156960,7 +156975,7 @@ pub unsafe fn LAPACKE_zbbcsd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zbbcsd(
                 matrix_layout: c_int,
                 jobu1: c_char,
@@ -157132,7 +157147,7 @@ pub unsafe fn LAPACKE_zbbcsd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zbbcsd_work(
                 matrix_layout: c_int,
                 jobu1: c_char,
@@ -157232,7 +157247,7 @@ pub unsafe fn LAPACKE_zheswapr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zheswapr(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -157278,7 +157293,7 @@ pub unsafe fn LAPACKE_zheswapr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zheswapr_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -157322,7 +157337,7 @@ pub unsafe fn LAPACKE_zhetri2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetri2(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -157369,7 +157384,7 @@ pub unsafe fn LAPACKE_zhetri2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetri2_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -157416,7 +157431,7 @@ pub unsafe fn LAPACKE_zhetri2x(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetri2x(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -157464,7 +157479,7 @@ pub unsafe fn LAPACKE_zhetri2x_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetri2x_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -157515,7 +157530,7 @@ pub unsafe fn LAPACKE_zhetrs2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetrs2(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -157569,7 +157584,7 @@ pub unsafe fn LAPACKE_zhetrs2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetrs2_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -157620,7 +157635,7 @@ pub unsafe fn LAPACKE_zsyconv(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsyconv(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -157669,7 +157684,7 @@ pub unsafe fn LAPACKE_zsyconv_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsyconv_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -157716,7 +157731,7 @@ pub unsafe fn LAPACKE_zsyswapr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsyswapr(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -157762,7 +157777,7 @@ pub unsafe fn LAPACKE_zsyswapr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsyswapr_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -157806,7 +157821,7 @@ pub unsafe fn LAPACKE_zsytri2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytri2(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -157853,7 +157868,7 @@ pub unsafe fn LAPACKE_zsytri2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytri2_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -157900,7 +157915,7 @@ pub unsafe fn LAPACKE_zsytri2x(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytri2x(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -157948,7 +157963,7 @@ pub unsafe fn LAPACKE_zsytri2x_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytri2x_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -157999,7 +158014,7 @@ pub unsafe fn LAPACKE_zsytrs2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytrs2(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -158053,7 +158068,7 @@ pub unsafe fn LAPACKE_zsytrs2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytrs2_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -158151,7 +158166,7 @@ pub unsafe fn LAPACKE_zunbdb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zunbdb(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -158288,7 +158303,7 @@ pub unsafe fn LAPACKE_zunbdb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zunbdb_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -158444,7 +158459,7 @@ pub unsafe fn LAPACKE_zuncsd(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zuncsd(
                 matrix_layout: c_int,
                 jobu1: c_char,
@@ -158625,7 +158640,7 @@ pub unsafe fn LAPACKE_zuncsd_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zuncsd_work(
                 matrix_layout: c_int,
                 jobu1: c_char,
@@ -158774,7 +158789,7 @@ pub unsafe fn LAPACKE_zuncsd2by1(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zuncsd2by1(
                 matrix_layout: c_int,
                 jobu1: c_char,
@@ -158910,7 +158925,7 @@ pub unsafe fn LAPACKE_zuncsd2by1_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zuncsd2by1_work(
                 matrix_layout: c_int,
                 jobu1: c_char,
@@ -159010,7 +159025,7 @@ pub unsafe fn LAPACKE_sgemqrt(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgemqrt(
                 matrix_layout: c_int,
                 side: c_char,
@@ -159074,7 +159089,7 @@ pub unsafe fn LAPACKE_dgemqrt(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgemqrt(
                 matrix_layout: c_int,
                 side: c_char,
@@ -159138,7 +159153,7 @@ pub unsafe fn LAPACKE_cgemqrt(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgemqrt(
                 matrix_layout: c_int,
                 side: c_char,
@@ -159202,7 +159217,7 @@ pub unsafe fn LAPACKE_zgemqrt(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgemqrt(
                 matrix_layout: c_int,
                 side: c_char,
@@ -159256,7 +159271,7 @@ pub unsafe fn LAPACKE_sgeqrt(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeqrt(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -159305,7 +159320,7 @@ pub unsafe fn LAPACKE_dgeqrt(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeqrt(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -159354,7 +159369,7 @@ pub unsafe fn LAPACKE_cgeqrt(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeqrt(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -159403,7 +159418,7 @@ pub unsafe fn LAPACKE_zgeqrt(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeqrt(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -159450,7 +159465,7 @@ pub unsafe fn LAPACKE_sgeqrt2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeqrt2(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -159496,7 +159511,7 @@ pub unsafe fn LAPACKE_dgeqrt2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeqrt2(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -159542,7 +159557,7 @@ pub unsafe fn LAPACKE_cgeqrt2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeqrt2(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -159588,7 +159603,7 @@ pub unsafe fn LAPACKE_zgeqrt2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeqrt2(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -159634,7 +159649,7 @@ pub unsafe fn LAPACKE_sgeqrt3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeqrt3(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -159680,7 +159695,7 @@ pub unsafe fn LAPACKE_dgeqrt3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeqrt3(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -159726,7 +159741,7 @@ pub unsafe fn LAPACKE_cgeqrt3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeqrt3(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -159772,7 +159787,7 @@ pub unsafe fn LAPACKE_zgeqrt3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeqrt3(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -159836,7 +159851,7 @@ pub unsafe fn LAPACKE_stpmqrt(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stpmqrt(
                 matrix_layout: c_int,
                 side: c_char,
@@ -159928,7 +159943,7 @@ pub unsafe fn LAPACKE_dtpmqrt(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtpmqrt(
                 matrix_layout: c_int,
                 side: c_char,
@@ -160020,7 +160035,7 @@ pub unsafe fn LAPACKE_ctpmqrt(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctpmqrt(
                 matrix_layout: c_int,
                 side: c_char,
@@ -160112,7 +160127,7 @@ pub unsafe fn LAPACKE_ztpmqrt(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztpmqrt(
                 matrix_layout: c_int,
                 side: c_char,
@@ -160194,7 +160209,7 @@ pub unsafe fn LAPACKE_stpqrt(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stpqrt(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -160252,7 +160267,7 @@ pub unsafe fn LAPACKE_dtpqrt(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtpqrt(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -160310,7 +160325,7 @@ pub unsafe fn LAPACKE_ctpqrt(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctpqrt(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -160368,7 +160383,7 @@ pub unsafe fn LAPACKE_ztpqrt(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztpqrt(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -160424,7 +160439,7 @@ pub unsafe fn LAPACKE_stpqrt2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stpqrt2(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -160479,7 +160494,7 @@ pub unsafe fn LAPACKE_dtpqrt2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtpqrt2(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -160534,7 +160549,7 @@ pub unsafe fn LAPACKE_ctpqrt2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctpqrt2(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -160589,7 +160604,7 @@ pub unsafe fn LAPACKE_ztpqrt2(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztpqrt2(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -160678,7 +160693,7 @@ pub unsafe fn LAPACKE_stprfb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stprfb(
                 matrix_layout: c_int,
                 side: c_char,
@@ -160794,7 +160809,7 @@ pub unsafe fn LAPACKE_dtprfb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtprfb(
                 matrix_layout: c_int,
                 side: c_char,
@@ -160910,7 +160925,7 @@ pub unsafe fn LAPACKE_ctprfb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctprfb(
                 matrix_layout: c_int,
                 side: c_char,
@@ -161026,7 +161041,7 @@ pub unsafe fn LAPACKE_ztprfb(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztprfb(
                 matrix_layout: c_int,
                 side: c_char,
@@ -161116,7 +161131,7 @@ pub unsafe fn LAPACKE_sgemqrt_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgemqrt_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -161200,7 +161215,7 @@ pub unsafe fn LAPACKE_dgemqrt_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgemqrt_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -161284,7 +161299,7 @@ pub unsafe fn LAPACKE_cgemqrt_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgemqrt_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -161368,7 +161383,7 @@ pub unsafe fn LAPACKE_zgemqrt_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgemqrt_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -161442,7 +161457,7 @@ pub unsafe fn LAPACKE_sgeqrt_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeqrt_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -161494,7 +161509,7 @@ pub unsafe fn LAPACKE_dgeqrt_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeqrt_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -161546,7 +161561,7 @@ pub unsafe fn LAPACKE_cgeqrt_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeqrt_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -161598,7 +161613,7 @@ pub unsafe fn LAPACKE_zgeqrt_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeqrt_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -161646,7 +161661,7 @@ pub unsafe fn LAPACKE_sgeqrt2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeqrt2_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -161692,7 +161707,7 @@ pub unsafe fn LAPACKE_dgeqrt2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeqrt2_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -161738,7 +161753,7 @@ pub unsafe fn LAPACKE_cgeqrt2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeqrt2_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -161784,7 +161799,7 @@ pub unsafe fn LAPACKE_zgeqrt2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeqrt2_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -161830,7 +161845,7 @@ pub unsafe fn LAPACKE_sgeqrt3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeqrt3_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -161876,7 +161891,7 @@ pub unsafe fn LAPACKE_dgeqrt3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeqrt3_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -161922,7 +161937,7 @@ pub unsafe fn LAPACKE_cgeqrt3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeqrt3_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -161968,7 +161983,7 @@ pub unsafe fn LAPACKE_zgeqrt3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeqrt3_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -162036,7 +162051,7 @@ pub unsafe fn LAPACKE_stpmqrt_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stpmqrt_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -162134,7 +162149,7 @@ pub unsafe fn LAPACKE_dtpmqrt_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtpmqrt_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -162232,7 +162247,7 @@ pub unsafe fn LAPACKE_ctpmqrt_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctpmqrt_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -162330,7 +162345,7 @@ pub unsafe fn LAPACKE_ztpmqrt_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztpmqrt_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -162416,7 +162431,7 @@ pub unsafe fn LAPACKE_stpqrt_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stpqrt_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -162477,7 +162492,7 @@ pub unsafe fn LAPACKE_dtpqrt_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtpqrt_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -162538,7 +162553,7 @@ pub unsafe fn LAPACKE_ctpqrt_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctpqrt_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -162599,7 +162614,7 @@ pub unsafe fn LAPACKE_ztpqrt_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztpqrt_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -162656,7 +162671,7 @@ pub unsafe fn LAPACKE_stpqrt2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stpqrt2_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -162711,7 +162726,7 @@ pub unsafe fn LAPACKE_dtpqrt2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtpqrt2_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -162766,7 +162781,7 @@ pub unsafe fn LAPACKE_ctpqrt2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctpqrt2_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -162821,7 +162836,7 @@ pub unsafe fn LAPACKE_ztpqrt2_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztpqrt2_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -162916,7 +162931,7 @@ pub unsafe fn LAPACKE_stprfb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_stprfb_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -163042,7 +163057,7 @@ pub unsafe fn LAPACKE_dtprfb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dtprfb_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -163168,7 +163183,7 @@ pub unsafe fn LAPACKE_ctprfb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ctprfb_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -163294,7 +163309,7 @@ pub unsafe fn LAPACKE_ztprfb_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ztprfb_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -163378,7 +163393,7 @@ pub unsafe fn LAPACKE_ssysv_rook(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssysv_rook(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -163430,7 +163445,7 @@ pub unsafe fn LAPACKE_dsysv_rook(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsysv_rook(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -163482,7 +163497,7 @@ pub unsafe fn LAPACKE_csysv_rook(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csysv_rook(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -163534,7 +163549,7 @@ pub unsafe fn LAPACKE_zsysv_rook(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsysv_rook(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -163580,7 +163595,7 @@ pub unsafe fn LAPACKE_ssytrf_rook(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytrf_rook(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -163623,7 +163638,7 @@ pub unsafe fn LAPACKE_dsytrf_rook(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytrf_rook(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -163666,7 +163681,7 @@ pub unsafe fn LAPACKE_csytrf_rook(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytrf_rook(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -163709,7 +163724,7 @@ pub unsafe fn LAPACKE_zsytrf_rook(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytrf_rook(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -163758,7 +163773,7 @@ pub unsafe fn LAPACKE_ssytrs_rook(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytrs_rook(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -163810,7 +163825,7 @@ pub unsafe fn LAPACKE_dsytrs_rook(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytrs_rook(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -163862,7 +163877,7 @@ pub unsafe fn LAPACKE_csytrs_rook(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytrs_rook(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -163914,7 +163929,7 @@ pub unsafe fn LAPACKE_zsytrs_rook(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytrs_rook(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -163960,7 +163975,7 @@ pub unsafe fn LAPACKE_chetrf_rook(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetrf_rook(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -164003,7 +164018,7 @@ pub unsafe fn LAPACKE_zhetrf_rook(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetrf_rook(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -164052,7 +164067,7 @@ pub unsafe fn LAPACKE_chetrs_rook(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetrs_rook(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -164104,7 +164119,7 @@ pub unsafe fn LAPACKE_zhetrs_rook(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetrs_rook(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -164154,7 +164169,7 @@ pub unsafe fn LAPACKE_csyr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csyr(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -164203,7 +164218,7 @@ pub unsafe fn LAPACKE_zsyr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsyr(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -164258,7 +164273,7 @@ pub unsafe fn LAPACKE_ssysv_rook_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssysv_rook_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -164318,7 +164333,7 @@ pub unsafe fn LAPACKE_dsysv_rook_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsysv_rook_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -164378,7 +164393,7 @@ pub unsafe fn LAPACKE_csysv_rook_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csysv_rook_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -164438,7 +164453,7 @@ pub unsafe fn LAPACKE_zsysv_rook_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsysv_rook_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -164492,7 +164507,7 @@ pub unsafe fn LAPACKE_ssytrf_rook_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytrf_rook_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -164541,7 +164556,7 @@ pub unsafe fn LAPACKE_dsytrf_rook_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytrf_rook_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -164590,7 +164605,7 @@ pub unsafe fn LAPACKE_csytrf_rook_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytrf_rook_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -164639,7 +164654,7 @@ pub unsafe fn LAPACKE_zsytrf_rook_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytrf_rook_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -164690,7 +164705,7 @@ pub unsafe fn LAPACKE_ssytrs_rook_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytrs_rook_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -164742,7 +164757,7 @@ pub unsafe fn LAPACKE_dsytrs_rook_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytrs_rook_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -164794,7 +164809,7 @@ pub unsafe fn LAPACKE_csytrs_rook_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytrs_rook_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -164846,7 +164861,7 @@ pub unsafe fn LAPACKE_zsytrs_rook_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytrs_rook_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -164896,7 +164911,7 @@ pub unsafe fn LAPACKE_chetrf_rook_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetrf_rook_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -164945,7 +164960,7 @@ pub unsafe fn LAPACKE_zhetrf_rook_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetrf_rook_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -164996,7 +165011,7 @@ pub unsafe fn LAPACKE_chetrs_rook_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetrs_rook_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -165048,7 +165063,7 @@ pub unsafe fn LAPACKE_zhetrs_rook_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetrs_rook_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -165098,7 +165113,7 @@ pub unsafe fn LAPACKE_csyr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csyr_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -165147,7 +165162,7 @@ pub unsafe fn LAPACKE_zsyr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsyr_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -165186,7 +165201,7 @@ pub unsafe fn LAPACKE_ilaver(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ilaver(
                 vers_major: *mut lapack_int,
                 vers_minor: *mut lapack_int,
@@ -165232,7 +165247,7 @@ pub unsafe fn LAPACKE_ssysv_aa(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssysv_aa(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -165288,7 +165303,7 @@ pub unsafe fn LAPACKE_ssysv_aa_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssysv_aa_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -165344,7 +165359,7 @@ pub unsafe fn LAPACKE_dsysv_aa(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsysv_aa(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -165400,7 +165415,7 @@ pub unsafe fn LAPACKE_dsysv_aa_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsysv_aa_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -165456,7 +165471,7 @@ pub unsafe fn LAPACKE_csysv_aa(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csysv_aa(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -165512,7 +165527,7 @@ pub unsafe fn LAPACKE_csysv_aa_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csysv_aa_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -165568,7 +165583,7 @@ pub unsafe fn LAPACKE_zsysv_aa(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsysv_aa(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -165624,7 +165639,7 @@ pub unsafe fn LAPACKE_zsysv_aa_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsysv_aa_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -165680,7 +165695,7 @@ pub unsafe fn LAPACKE_chesv_aa(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chesv_aa(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -165736,7 +165751,7 @@ pub unsafe fn LAPACKE_chesv_aa_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chesv_aa_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -165792,7 +165807,7 @@ pub unsafe fn LAPACKE_zhesv_aa(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhesv_aa(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -165848,7 +165863,7 @@ pub unsafe fn LAPACKE_zhesv_aa_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhesv_aa_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -165898,7 +165913,7 @@ pub unsafe fn LAPACKE_ssytrf_aa(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytrf_aa(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -165941,7 +165956,7 @@ pub unsafe fn LAPACKE_dsytrf_aa(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytrf_aa(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -165984,7 +165999,7 @@ pub unsafe fn LAPACKE_csytrf_aa(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytrf_aa(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -166027,7 +166042,7 @@ pub unsafe fn LAPACKE_zsytrf_aa(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytrf_aa(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -166070,7 +166085,7 @@ pub unsafe fn LAPACKE_chetrf_aa(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetrf_aa(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -166113,7 +166128,7 @@ pub unsafe fn LAPACKE_zhetrf_aa(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetrf_aa(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -166160,7 +166175,7 @@ pub unsafe fn LAPACKE_ssytrf_aa_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytrf_aa_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -166209,7 +166224,7 @@ pub unsafe fn LAPACKE_dsytrf_aa_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytrf_aa_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -166258,7 +166273,7 @@ pub unsafe fn LAPACKE_csytrf_aa_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytrf_aa_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -166307,7 +166322,7 @@ pub unsafe fn LAPACKE_zsytrf_aa_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytrf_aa_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -166356,7 +166371,7 @@ pub unsafe fn LAPACKE_chetrf_aa_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetrf_aa_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -166405,7 +166420,7 @@ pub unsafe fn LAPACKE_zhetrf_aa_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetrf_aa_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -166456,7 +166471,7 @@ pub unsafe fn LAPACKE_csytrs_aa(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytrs_aa(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -166512,7 +166527,7 @@ pub unsafe fn LAPACKE_csytrs_aa_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytrs_aa_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -166568,7 +166583,7 @@ pub unsafe fn LAPACKE_chetrs_aa(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetrs_aa(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -166624,7 +166639,7 @@ pub unsafe fn LAPACKE_chetrs_aa_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetrs_aa_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -166680,7 +166695,7 @@ pub unsafe fn LAPACKE_dsytrs_aa(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytrs_aa(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -166736,7 +166751,7 @@ pub unsafe fn LAPACKE_dsytrs_aa_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytrs_aa_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -166792,7 +166807,7 @@ pub unsafe fn LAPACKE_ssytrs_aa(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytrs_aa(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -166848,7 +166863,7 @@ pub unsafe fn LAPACKE_ssytrs_aa_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytrs_aa_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -166904,7 +166919,7 @@ pub unsafe fn LAPACKE_zsytrs_aa(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytrs_aa(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -166960,7 +166975,7 @@ pub unsafe fn LAPACKE_zsytrs_aa_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytrs_aa_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -167016,7 +167031,7 @@ pub unsafe fn LAPACKE_zhetrs_aa(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetrs_aa(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -167072,7 +167087,7 @@ pub unsafe fn LAPACKE_zhetrs_aa_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetrs_aa_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -167130,7 +167145,7 @@ pub unsafe fn LAPACKE_ssysv_rk(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssysv_rk(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -167189,7 +167204,7 @@ pub unsafe fn LAPACKE_ssysv_rk_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssysv_rk_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -167261,7 +167276,7 @@ pub unsafe fn LAPACKE_dsysv_rk(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsysv_rk(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -167320,7 +167335,7 @@ pub unsafe fn LAPACKE_dsysv_rk_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsysv_rk_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -167392,7 +167407,7 @@ pub unsafe fn LAPACKE_csysv_rk(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csysv_rk(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -167451,7 +167466,7 @@ pub unsafe fn LAPACKE_csysv_rk_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csysv_rk_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -167523,7 +167538,7 @@ pub unsafe fn LAPACKE_zsysv_rk(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsysv_rk(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -167582,7 +167597,7 @@ pub unsafe fn LAPACKE_zsysv_rk_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsysv_rk_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -167654,7 +167669,7 @@ pub unsafe fn LAPACKE_chesv_rk(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chesv_rk(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -167713,7 +167728,7 @@ pub unsafe fn LAPACKE_chesv_rk_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chesv_rk_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -167785,7 +167800,7 @@ pub unsafe fn LAPACKE_zhesv_rk(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhesv_rk(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -167844,7 +167859,7 @@ pub unsafe fn LAPACKE_zhesv_rk_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhesv_rk_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -167910,7 +167925,7 @@ pub unsafe fn LAPACKE_ssytrf_rk(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytrf_rk(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -167956,7 +167971,7 @@ pub unsafe fn LAPACKE_dsytrf_rk(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytrf_rk(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -168002,7 +168017,7 @@ pub unsafe fn LAPACKE_csytrf_rk(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytrf_rk(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -168048,7 +168063,7 @@ pub unsafe fn LAPACKE_zsytrf_rk(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytrf_rk(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -168094,7 +168109,7 @@ pub unsafe fn LAPACKE_chetrf_rk(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetrf_rk(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -168140,7 +168155,7 @@ pub unsafe fn LAPACKE_zhetrf_rk(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetrf_rk(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -168190,7 +168205,7 @@ pub unsafe fn LAPACKE_ssytrf_rk_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytrf_rk_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -168242,7 +168257,7 @@ pub unsafe fn LAPACKE_dsytrf_rk_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytrf_rk_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -168294,7 +168309,7 @@ pub unsafe fn LAPACKE_csytrf_rk_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytrf_rk_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -168346,7 +168361,7 @@ pub unsafe fn LAPACKE_zsytrf_rk_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytrf_rk_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -168398,7 +168413,7 @@ pub unsafe fn LAPACKE_chetrf_rk_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetrf_rk_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -168450,7 +168465,7 @@ pub unsafe fn LAPACKE_zhetrf_rk_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetrf_rk_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -168504,7 +168519,7 @@ pub unsafe fn LAPACKE_csytrs_3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytrs_3(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -168559,7 +168574,7 @@ pub unsafe fn LAPACKE_csytrs_3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytrs_3_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -168614,7 +168629,7 @@ pub unsafe fn LAPACKE_chetrs_3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetrs_3(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -168669,7 +168684,7 @@ pub unsafe fn LAPACKE_chetrs_3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetrs_3_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -168724,7 +168739,7 @@ pub unsafe fn LAPACKE_dsytrs_3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytrs_3(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -168779,7 +168794,7 @@ pub unsafe fn LAPACKE_dsytrs_3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytrs_3_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -168834,7 +168849,7 @@ pub unsafe fn LAPACKE_ssytrs_3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytrs_3(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -168889,7 +168904,7 @@ pub unsafe fn LAPACKE_ssytrs_3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytrs_3_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -168944,7 +168959,7 @@ pub unsafe fn LAPACKE_zsytrs_3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytrs_3(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -168999,7 +169014,7 @@ pub unsafe fn LAPACKE_zsytrs_3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytrs_3_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -169054,7 +169069,7 @@ pub unsafe fn LAPACKE_zhetrs_3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetrs_3(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -169109,7 +169124,7 @@ pub unsafe fn LAPACKE_zhetrs_3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetrs_3_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -169158,7 +169173,7 @@ pub unsafe fn LAPACKE_ssytri_3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytri_3(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -169204,7 +169219,7 @@ pub unsafe fn LAPACKE_dsytri_3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytri_3(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -169250,7 +169265,7 @@ pub unsafe fn LAPACKE_csytri_3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytri_3(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -169296,7 +169311,7 @@ pub unsafe fn LAPACKE_zsytri_3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytri_3(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -169342,7 +169357,7 @@ pub unsafe fn LAPACKE_chetri_3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetri_3(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -169388,7 +169403,7 @@ pub unsafe fn LAPACKE_zhetri_3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetri_3(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -169438,7 +169453,7 @@ pub unsafe fn LAPACKE_ssytri_3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytri_3_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -169490,7 +169505,7 @@ pub unsafe fn LAPACKE_dsytri_3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytri_3_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -169542,7 +169557,7 @@ pub unsafe fn LAPACKE_csytri_3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytri_3_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -169594,7 +169609,7 @@ pub unsafe fn LAPACKE_zsytri_3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytri_3_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -169646,7 +169661,7 @@ pub unsafe fn LAPACKE_chetri_3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetri_3_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -169698,7 +169713,7 @@ pub unsafe fn LAPACKE_zhetri_3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetri_3_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -169750,7 +169765,7 @@ pub unsafe fn LAPACKE_ssycon_3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssycon_3(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -169802,7 +169817,7 @@ pub unsafe fn LAPACKE_dsycon_3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsycon_3(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -169854,7 +169869,7 @@ pub unsafe fn LAPACKE_csycon_3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csycon_3(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -169906,7 +169921,7 @@ pub unsafe fn LAPACKE_zsycon_3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsycon_3(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -169958,7 +169973,7 @@ pub unsafe fn LAPACKE_checon_3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_checon_3(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -170010,7 +170025,7 @@ pub unsafe fn LAPACKE_zhecon_3(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhecon_3(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -170066,7 +170081,7 @@ pub unsafe fn LAPACKE_ssycon_3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssycon_3_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -170138,7 +170153,7 @@ pub unsafe fn LAPACKE_dsycon_3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsycon_3_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -170208,7 +170223,7 @@ pub unsafe fn LAPACKE_csycon_3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csycon_3_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -170265,7 +170280,7 @@ pub unsafe fn LAPACKE_zsycon_3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsycon_3_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -170322,7 +170337,7 @@ pub unsafe fn LAPACKE_checon_3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_checon_3_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -170379,7 +170394,7 @@ pub unsafe fn LAPACKE_zhecon_3_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhecon_3_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -170430,7 +170445,7 @@ pub unsafe fn LAPACKE_sgelq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgelq(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -170476,7 +170491,7 @@ pub unsafe fn LAPACKE_dgelq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgelq(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -170522,7 +170537,7 @@ pub unsafe fn LAPACKE_cgelq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgelq(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -170568,7 +170583,7 @@ pub unsafe fn LAPACKE_zgelq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgelq(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -170618,7 +170633,7 @@ pub unsafe fn LAPACKE_sgelq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgelq_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -170670,7 +170685,7 @@ pub unsafe fn LAPACKE_dgelq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgelq_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -170722,7 +170737,7 @@ pub unsafe fn LAPACKE_cgelq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgelq_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -170774,7 +170789,7 @@ pub unsafe fn LAPACKE_zgelq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgelq_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -170832,7 +170847,7 @@ pub unsafe fn LAPACKE_sgemlq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgemlq(
                 matrix_layout: c_int,
                 side: c_char,
@@ -170893,7 +170908,7 @@ pub unsafe fn LAPACKE_dgemlq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgemlq(
                 matrix_layout: c_int,
                 side: c_char,
@@ -170954,7 +170969,7 @@ pub unsafe fn LAPACKE_cgemlq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgemlq(
                 matrix_layout: c_int,
                 side: c_char,
@@ -171015,7 +171030,7 @@ pub unsafe fn LAPACKE_zgemlq(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgemlq(
                 matrix_layout: c_int,
                 side: c_char,
@@ -171080,7 +171095,7 @@ pub unsafe fn LAPACKE_sgemlq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgemlq_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -171164,7 +171179,7 @@ pub unsafe fn LAPACKE_dgemlq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgemlq_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -171248,7 +171263,7 @@ pub unsafe fn LAPACKE_cgemlq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgemlq_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -171332,7 +171347,7 @@ pub unsafe fn LAPACKE_zgemlq_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgemlq_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -171402,7 +171417,7 @@ pub unsafe fn LAPACKE_sgeqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeqr(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -171448,7 +171463,7 @@ pub unsafe fn LAPACKE_dgeqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeqr(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -171494,7 +171509,7 @@ pub unsafe fn LAPACKE_cgeqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeqr(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -171540,7 +171555,7 @@ pub unsafe fn LAPACKE_zgeqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeqr(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -171590,7 +171605,7 @@ pub unsafe fn LAPACKE_sgeqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgeqr_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -171642,7 +171657,7 @@ pub unsafe fn LAPACKE_dgeqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgeqr_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -171694,7 +171709,7 @@ pub unsafe fn LAPACKE_cgeqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgeqr_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -171746,7 +171761,7 @@ pub unsafe fn LAPACKE_zgeqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgeqr_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -171804,7 +171819,7 @@ pub unsafe fn LAPACKE_sgemqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgemqr(
                 matrix_layout: c_int,
                 side: c_char,
@@ -171865,7 +171880,7 @@ pub unsafe fn LAPACKE_dgemqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgemqr(
                 matrix_layout: c_int,
                 side: c_char,
@@ -171926,7 +171941,7 @@ pub unsafe fn LAPACKE_cgemqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgemqr(
                 matrix_layout: c_int,
                 side: c_char,
@@ -171987,7 +172002,7 @@ pub unsafe fn LAPACKE_zgemqr(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgemqr(
                 matrix_layout: c_int,
                 side: c_char,
@@ -172052,7 +172067,7 @@ pub unsafe fn LAPACKE_sgemqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgemqr_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -172136,7 +172151,7 @@ pub unsafe fn LAPACKE_dgemqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgemqr_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -172220,7 +172235,7 @@ pub unsafe fn LAPACKE_cgemqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgemqr_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -172304,7 +172319,7 @@ pub unsafe fn LAPACKE_zgemqr_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgemqr_work(
                 matrix_layout: c_int,
                 side: c_char,
@@ -172378,7 +172393,7 @@ pub unsafe fn LAPACKE_sgetsls(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgetsls(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -172430,7 +172445,7 @@ pub unsafe fn LAPACKE_dgetsls(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgetsls(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -172482,7 +172497,7 @@ pub unsafe fn LAPACKE_cgetsls(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgetsls(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -172534,7 +172549,7 @@ pub unsafe fn LAPACKE_zgetsls(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgetsls(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -172590,7 +172605,7 @@ pub unsafe fn LAPACKE_sgetsls_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgetsls_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -172650,7 +172665,7 @@ pub unsafe fn LAPACKE_dgetsls_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgetsls_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -172710,7 +172725,7 @@ pub unsafe fn LAPACKE_cgetsls_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgetsls_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -172770,7 +172785,7 @@ pub unsafe fn LAPACKE_zgetsls_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgetsls_work(
                 matrix_layout: c_int,
                 trans: c_char,
@@ -172828,7 +172843,7 @@ pub unsafe fn LAPACKE_sgetsqrhrt(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgetsqrhrt(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -172883,7 +172898,7 @@ pub unsafe fn LAPACKE_dgetsqrhrt(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgetsqrhrt(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -172938,7 +172953,7 @@ pub unsafe fn LAPACKE_cgetsqrhrt(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgetsqrhrt(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -172993,7 +173008,7 @@ pub unsafe fn LAPACKE_zgetsqrhrt(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgetsqrhrt(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -173052,7 +173067,7 @@ pub unsafe fn LAPACKE_sgetsqrhrt_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sgetsqrhrt_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -173115,7 +173130,7 @@ pub unsafe fn LAPACKE_dgetsqrhrt_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dgetsqrhrt_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -173178,7 +173193,7 @@ pub unsafe fn LAPACKE_cgetsqrhrt_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cgetsqrhrt_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -173241,7 +173256,7 @@ pub unsafe fn LAPACKE_zgetsqrhrt_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zgetsqrhrt_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -173294,7 +173309,7 @@ pub unsafe fn LAPACKE_ssyev_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssyev_2stage(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -173340,7 +173355,7 @@ pub unsafe fn LAPACKE_dsyev_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsyev_2stage(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -173386,7 +173401,7 @@ pub unsafe fn LAPACKE_ssyevd_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssyevd_2stage(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -173432,7 +173447,7 @@ pub unsafe fn LAPACKE_dsyevd_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsyevd_2stage(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -173518,7 +173533,7 @@ pub unsafe fn LAPACKE_ssyevr_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssyevr_2stage(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -173634,7 +173649,7 @@ pub unsafe fn LAPACKE_dsyevr_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsyevr_2stage(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -173750,7 +173765,7 @@ pub unsafe fn LAPACKE_ssyevx_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssyevx_2stage(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -173866,7 +173881,7 @@ pub unsafe fn LAPACKE_dsyevx_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsyevx_2stage(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -173946,7 +173961,7 @@ pub unsafe fn LAPACKE_ssyev_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssyev_2stage_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -173998,7 +174013,7 @@ pub unsafe fn LAPACKE_dsyev_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsyev_2stage_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -174054,7 +174069,7 @@ pub unsafe fn LAPACKE_ssyevd_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssyevd_2stage_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -174126,7 +174141,7 @@ pub unsafe fn LAPACKE_dsyevd_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsyevd_2stage_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -174242,7 +174257,7 @@ pub unsafe fn LAPACKE_ssyevr_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssyevr_2stage_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -174378,7 +174393,7 @@ pub unsafe fn LAPACKE_dsyevr_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsyevr_2stage_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -174511,7 +174526,7 @@ pub unsafe fn LAPACKE_ssyevx_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssyevx_2stage_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -174642,7 +174657,7 @@ pub unsafe fn LAPACKE_dsyevx_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsyevx_2stage_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -174724,7 +174739,7 @@ pub unsafe fn LAPACKE_cheev_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cheev_2stage(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -174770,7 +174785,7 @@ pub unsafe fn LAPACKE_zheev_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zheev_2stage(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -174816,7 +174831,7 @@ pub unsafe fn LAPACKE_cheevd_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cheevd_2stage(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -174862,7 +174877,7 @@ pub unsafe fn LAPACKE_zheevd_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zheevd_2stage(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -174948,7 +174963,7 @@ pub unsafe fn LAPACKE_cheevr_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cheevr_2stage(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -175064,7 +175079,7 @@ pub unsafe fn LAPACKE_zheevr_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zheevr_2stage(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -175180,7 +175195,7 @@ pub unsafe fn LAPACKE_cheevx_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cheevx_2stage(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -175296,7 +175311,7 @@ pub unsafe fn LAPACKE_zheevx_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zheevx_2stage(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -175378,7 +175393,7 @@ pub unsafe fn LAPACKE_cheev_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cheev_2stage_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -175435,7 +175450,7 @@ pub unsafe fn LAPACKE_zheev_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zheev_2stage_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -175500,7 +175515,7 @@ pub unsafe fn LAPACKE_cheevd_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cheevd_2stage_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -175582,7 +175597,7 @@ pub unsafe fn LAPACKE_zheevd_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zheevd_2stage_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -175708,7 +175723,7 @@ pub unsafe fn LAPACKE_cheevr_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cheevr_2stage_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -175854,7 +175869,7 @@ pub unsafe fn LAPACKE_zheevr_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zheevr_2stage_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -175994,7 +176009,7 @@ pub unsafe fn LAPACKE_cheevx_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cheevx_2stage_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -176130,7 +176145,7 @@ pub unsafe fn LAPACKE_zheevx_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zheevx_2stage_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -176220,7 +176235,7 @@ pub unsafe fn LAPACKE_ssbev_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssbev_2stage(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -176275,7 +176290,7 @@ pub unsafe fn LAPACKE_dsbev_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsbev_2stage(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -176330,7 +176345,7 @@ pub unsafe fn LAPACKE_ssbevd_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssbevd_2stage(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -176385,7 +176400,7 @@ pub unsafe fn LAPACKE_dsbevd_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsbevd_2stage(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -176483,7 +176498,7 @@ pub unsafe fn LAPACKE_ssbevx_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssbevx_2stage(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -176614,7 +176629,7 @@ pub unsafe fn LAPACKE_dsbevx_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsbevx_2stage(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -176706,7 +176721,7 @@ pub unsafe fn LAPACKE_ssbev_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssbev_2stage_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -176782,7 +176797,7 @@ pub unsafe fn LAPACKE_dsbev_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsbev_2stage_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -176864,7 +176879,7 @@ pub unsafe fn LAPACKE_ssbevd_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssbevd_2stage_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -176950,7 +176965,7 @@ pub unsafe fn LAPACKE_dsbevd_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsbevd_2stage_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -177078,7 +177093,7 @@ pub unsafe fn LAPACKE_ssbevx_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssbevx_2stage_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -177224,7 +177239,7 @@ pub unsafe fn LAPACKE_dsbevx_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsbevx_2stage_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -177318,7 +177333,7 @@ pub unsafe fn LAPACKE_chbev_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chbev_2stage(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -177373,7 +177388,7 @@ pub unsafe fn LAPACKE_zhbev_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhbev_2stage(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -177428,7 +177443,7 @@ pub unsafe fn LAPACKE_chbevd_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chbevd_2stage(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -177483,7 +177498,7 @@ pub unsafe fn LAPACKE_zhbevd_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhbevd_2stage(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -177581,7 +177596,7 @@ pub unsafe fn LAPACKE_chbevx_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chbevx_2stage(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -177712,7 +177727,7 @@ pub unsafe fn LAPACKE_zhbevx_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhbevx_2stage(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -177806,7 +177821,7 @@ pub unsafe fn LAPACKE_chbev_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chbev_2stage_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -177886,7 +177901,7 @@ pub unsafe fn LAPACKE_zhbev_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhbev_2stage_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -177991,7 +178006,7 @@ pub unsafe fn LAPACKE_chbevd_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chbevd_2stage_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -178102,7 +178117,7 @@ pub unsafe fn LAPACKE_zhbevd_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhbevd_2stage_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -178237,7 +178252,7 @@ pub unsafe fn LAPACKE_chbevx_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chbevx_2stage_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -178388,7 +178403,7 @@ pub unsafe fn LAPACKE_zhbevx_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhbevx_2stage_work(
                 matrix_layout: c_int,
                 jobz: c_char,
@@ -178484,7 +178499,7 @@ pub unsafe fn LAPACKE_ssygv_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssygv_2stage(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -178539,7 +178554,7 @@ pub unsafe fn LAPACKE_dsygv_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsygv_2stage(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -178598,7 +178613,7 @@ pub unsafe fn LAPACKE_ssygv_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssygv_2stage_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -178674,7 +178689,7 @@ pub unsafe fn LAPACKE_dsygv_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsygv_2stage_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -178746,7 +178761,7 @@ pub unsafe fn LAPACKE_chegv_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chegv_2stage(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -178801,7 +178816,7 @@ pub unsafe fn LAPACKE_zhegv_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhegv_2stage(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -178862,7 +178877,7 @@ pub unsafe fn LAPACKE_chegv_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chegv_2stage_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -178942,7 +178957,7 @@ pub unsafe fn LAPACKE_zhegv_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhegv_2stage_work(
                 matrix_layout: c_int,
                 itype: lapack_int,
@@ -179020,7 +179035,7 @@ pub unsafe fn LAPACKE_ssysv_aa_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssysv_aa_2stage(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -179102,7 +179117,7 @@ pub unsafe fn LAPACKE_ssysv_aa_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssysv_aa_2stage_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -179182,7 +179197,7 @@ pub unsafe fn LAPACKE_dsysv_aa_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsysv_aa_2stage(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -179264,7 +179279,7 @@ pub unsafe fn LAPACKE_dsysv_aa_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsysv_aa_2stage_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -179344,7 +179359,7 @@ pub unsafe fn LAPACKE_csysv_aa_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csysv_aa_2stage(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -179426,7 +179441,7 @@ pub unsafe fn LAPACKE_csysv_aa_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csysv_aa_2stage_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -179506,7 +179521,7 @@ pub unsafe fn LAPACKE_zsysv_aa_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsysv_aa_2stage(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -179588,7 +179603,7 @@ pub unsafe fn LAPACKE_zsysv_aa_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsysv_aa_2stage_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -179668,7 +179683,7 @@ pub unsafe fn LAPACKE_chesv_aa_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chesv_aa_2stage(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -179750,7 +179765,7 @@ pub unsafe fn LAPACKE_chesv_aa_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chesv_aa_2stage_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -179830,7 +179845,7 @@ pub unsafe fn LAPACKE_zhesv_aa_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhesv_aa_2stage(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -179912,7 +179927,7 @@ pub unsafe fn LAPACKE_zhesv_aa_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhesv_aa_2stage_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -179986,7 +180001,7 @@ pub unsafe fn LAPACKE_ssytrf_aa_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytrf_aa_2stage(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -180042,7 +180057,7 @@ pub unsafe fn LAPACKE_ssytrf_aa_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytrf_aa_2stage_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -180110,7 +180125,7 @@ pub unsafe fn LAPACKE_dsytrf_aa_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytrf_aa_2stage(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -180166,7 +180181,7 @@ pub unsafe fn LAPACKE_dsytrf_aa_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytrf_aa_2stage_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -180234,7 +180249,7 @@ pub unsafe fn LAPACKE_csytrf_aa_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytrf_aa_2stage(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -180290,7 +180305,7 @@ pub unsafe fn LAPACKE_csytrf_aa_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytrf_aa_2stage_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -180358,7 +180373,7 @@ pub unsafe fn LAPACKE_zsytrf_aa_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytrf_aa_2stage(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -180414,7 +180429,7 @@ pub unsafe fn LAPACKE_zsytrf_aa_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytrf_aa_2stage_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -180482,7 +180497,7 @@ pub unsafe fn LAPACKE_chetrf_aa_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetrf_aa_2stage(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -180538,7 +180553,7 @@ pub unsafe fn LAPACKE_chetrf_aa_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetrf_aa_2stage_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -180606,7 +180621,7 @@ pub unsafe fn LAPACKE_zhetrf_aa_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetrf_aa_2stage(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -180662,7 +180677,7 @@ pub unsafe fn LAPACKE_zhetrf_aa_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetrf_aa_2stage_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -180736,7 +180751,7 @@ pub unsafe fn LAPACKE_ssytrs_aa_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytrs_aa_2stage(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -180812,7 +180827,7 @@ pub unsafe fn LAPACKE_ssytrs_aa_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_ssytrs_aa_2stage_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -180888,7 +180903,7 @@ pub unsafe fn LAPACKE_dsytrs_aa_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytrs_aa_2stage(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -180964,7 +180979,7 @@ pub unsafe fn LAPACKE_dsytrs_aa_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dsytrs_aa_2stage_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -181040,7 +181055,7 @@ pub unsafe fn LAPACKE_csytrs_aa_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytrs_aa_2stage(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -181116,7 +181131,7 @@ pub unsafe fn LAPACKE_csytrs_aa_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_csytrs_aa_2stage_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -181192,7 +181207,7 @@ pub unsafe fn LAPACKE_zsytrs_aa_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytrs_aa_2stage(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -181268,7 +181283,7 @@ pub unsafe fn LAPACKE_zsytrs_aa_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zsytrs_aa_2stage_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -181344,7 +181359,7 @@ pub unsafe fn LAPACKE_chetrs_aa_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetrs_aa_2stage(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -181420,7 +181435,7 @@ pub unsafe fn LAPACKE_chetrs_aa_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_chetrs_aa_2stage_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -181496,7 +181511,7 @@ pub unsafe fn LAPACKE_zhetrs_aa_2stage(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetrs_aa_2stage(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -181572,7 +181587,7 @@ pub unsafe fn LAPACKE_zhetrs_aa_2stage_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zhetrs_aa_2stage_work(
                 matrix_layout: c_int,
                 uplo: c_char,
@@ -181642,7 +181657,7 @@ pub unsafe fn LAPACKE_sorhr_col(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sorhr_col(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -181694,7 +181709,7 @@ pub unsafe fn LAPACKE_sorhr_col_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_sorhr_col_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -181746,7 +181761,7 @@ pub unsafe fn LAPACKE_dorhr_col(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dorhr_col(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -181798,7 +181813,7 @@ pub unsafe fn LAPACKE_dorhr_col_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_dorhr_col_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -181850,7 +181865,7 @@ pub unsafe fn LAPACKE_cunhr_col(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cunhr_col(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -181902,7 +181917,7 @@ pub unsafe fn LAPACKE_cunhr_col_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_cunhr_col_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -181954,7 +181969,7 @@ pub unsafe fn LAPACKE_zunhr_col(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zunhr_col(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -182006,7 +182021,7 @@ pub unsafe fn LAPACKE_zunhr_col_work(
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_zunhr_col_work(
                 matrix_layout: c_int,
                 m: lapack_int,
@@ -182038,7 +182053,7 @@ pub unsafe fn LAPACKE_set_nancheck(flag: c_int) {
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_set_nancheck(flag: c_int);
         }
         unsafe { LAPACKE_set_nancheck(flag) };
@@ -182060,7 +182075,7 @@ pub unsafe fn LAPACKE_get_nancheck() -> c_int {
     }
     #[cfg(not(feature = "dynamic-loading"))]
     {
-        extern "C" {
+        unsafe extern "C" {
             pub fn LAPACKE_get_nancheck() -> c_int;
         }
         unsafe { LAPACKE_get_nancheck() }

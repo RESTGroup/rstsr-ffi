@@ -16,6 +16,9 @@ import sys
 sys.path.append("../..")
 import util_dyload
 
+# Print the bindgen version so every generation run records its toolchain.
+print(subprocess.run(["bindgen", "--version"], capture_output=True, text=True, check=True).stdout.strip())
+
 
 def replace_required(token, old, new):
     """Text patch that must fire; a silent no-op means upstream changed format."""
@@ -249,7 +252,7 @@ for key, item in util_dyload.dyload_main(token).items():
 # facts of today's templates (environment-variable suffix, display and link
 # names, accepted library-name variants, probe symbol).
 with open(f"{dir_relative}/mod.rs", "w") as f:
-    f.write(util_dyload.dyload_main_unified(token, module=dir_relative, loader=LOADER_BY_MODULE[dir_relative]))
+    f.write(util_dyload.dyload_main_unified(token, loader=LOADER_BY_MODULE[dir_relative]))
 # -
 
 # ## CBLAS handling
@@ -346,7 +349,7 @@ for key, item in util_dyload.dyload_main(token).items():
 # facts of today's templates (environment-variable suffix, display and link
 # names, accepted library-name variants, probe symbol).
 with open(f"{dir_relative}/mod.rs", "w") as f:
-    f.write(util_dyload.dyload_main_unified(token, module=dir_relative, loader=LOADER_BY_MODULE[dir_relative]))
+    f.write(util_dyload.dyload_main_unified(token, loader=LOADER_BY_MODULE[dir_relative]))
 # -
 
 # ## LAPACK handling
@@ -421,7 +424,7 @@ for key, item in util_dyload.dyload_main(token).items():
 # facts of today's templates (environment-variable suffix, display and link
 # names, accepted library-name variants, probe symbol).
 with open(f"{dir_relative}/mod.rs", "w") as f:
-    f.write(util_dyload.dyload_main_unified(token, module=dir_relative, loader=LOADER_BY_MODULE[dir_relative]))
+    f.write(util_dyload.dyload_main_unified(token, loader=LOADER_BY_MODULE[dir_relative]))
 # -
 
 # ## LAPACKE handling
@@ -491,7 +494,7 @@ for key, item in util_dyload.dyload_main(token).items():
 # facts of today's templates (environment-variable suffix, display and link
 # names, accepted library-name variants, probe symbol).
 with open(f"{dir_relative}/mod.rs", "w") as f:
-    f.write(util_dyload.dyload_main_unified(token, module=dir_relative, loader=LOADER_BY_MODULE[dir_relative]))
+    f.write(util_dyload.dyload_main_unified(token, loader=LOADER_BY_MODULE[dir_relative]))
 # -
 
 # ## LAPACKE_utils handling
@@ -557,7 +560,7 @@ for key, item in util_dyload.dyload_main(token).items():
 # facts of today's templates (environment-variable suffix, display and link
 # names, accepted library-name variants, probe symbol).
 with open(f"{dir_relative}/mod.rs", "w") as f:
-    f.write(util_dyload.dyload_main_unified(token, module=dir_relative, loader=LOADER_BY_MODULE[dir_relative]))
+    f.write(util_dyload.dyload_main_unified(token, loader=LOADER_BY_MODULE[dir_relative]))
 # -
 
 # ## Check mode (`--check`)
