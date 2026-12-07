@@ -22,9 +22,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install clippy
         run: rustup component add clippy
-      # `--all-features` cannot build openblas (quad + extended precision) or
-      # blis (flame + ilp64) by design; the per-crate steps below are the real
-      # gates, so this workspace-wide step must not skip them.
+      # `--all-features` is not a valid plain build for openblas (quad + extended
+      # precision) or blis (flame + ilp64); under clippy the openblas pair is
+      # disabled by `cfg(not(clippy))`, while blis still cannot combine. The
+      # per-crate steps below are the gates; this workspace-wide one is advisory.
       - name: clippy (workspace, advisory)
         continue-on-error: true
         run: cargo clippy --all-targets --all-features -- -D warnings
@@ -38,6 +39,13 @@ jobs:
         run: cargo clippy -p rstsr-lapack-ffi --all-targets -- -D warnings
       - name: clippy (rstsr-lapack-ffi, all features)
         run: cargo clippy -p rstsr-lapack-ffi --all-targets --all-features -- -D warnings
+      # rstsr-openblas-ffi (unified form): same two-mode coverage. `--all-features`
+      # is valid under clippy (`cfg(clippy)` disables the quad+extended
+      # compile_error), but a plain `cargo build --all-features` is not.
+      - name: clippy (rstsr-openblas-ffi, default features)
+        run: cargo clippy -p rstsr-openblas-ffi --all-targets -- -D warnings
+      - name: clippy (rstsr-openblas-ffi, all features)
+        run: cargo clippy -p rstsr-openblas-ffi --all-targets --all-features -- -D warnings
 
   # Regenerate the bindings and compare with the committed output.
   # bindgen is pinned HERE ONLY; bump this line in the same PR that
@@ -68,6 +76,11 @@ jobs:
           RSTSR_LAPACK_REPO: ${{ github.workspace }}/lapack-upstream
       - name: Vendored headers match upstream (rstsr-lapack-ffi)
         run: git diff --exit-code -- rstsr-lapack-ffi/header
+      # rstsr-openblas-ffi generates from its vendored headers (no upstream
+      # checkout) and also checks that the shared `mod.rs` files are symlinks
+      # to the rstsr-lapack-ffi copies.
+      - name: Regenerate and compare (rstsr-openblas-ffi)
+        run: cd rstsr-openblas-ffi/scripts && python3 perform_bindgen.py --check
 
   # The Accelerate bindings compile anywhere but only link on macOS.
   test-macos:
