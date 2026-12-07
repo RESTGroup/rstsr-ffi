@@ -1,0 +1,28 @@
+name: macOS tests
+
+# The Accelerate bindings compile anywhere but only link on macOS.
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  test-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clippy
+        run: rustup component add clippy
+      # same workspace-wide `--all-features` limitation as the `clippy` job
+      - name: clippy (workspace, advisory)
+        continue-on-error: true
+        run: cargo clippy --all-targets --all-features -- -D warnings
+      - name: test (static, LP64)
+        run: cargo test -p rstsr-accelerate-ffi
+      - name: test (static, ILP64)
+        run: cargo test -p rstsr-accelerate-ffi --features ilp64
+      - name: test (dynamic loading, LP64)
+        run: cargo test -p rstsr-accelerate-ffi --features dynamic_loading
+      - name: test (dynamic loading, ILP64)
+        run: cargo test -p rstsr-accelerate-ffi --features dynamic_loading,ilp64

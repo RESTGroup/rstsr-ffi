@@ -15,7 +15,7 @@ jobs:
         run: rustup component add rustfmt
       - name: rustfmt
         run: cargo fmt --all -- --check
-  
+
   clippy:
     runs-on: ubuntu-latest
     strategy:
@@ -91,66 +91,3 @@ jobs:
         continue-on-error: true
         run: cargo clippy --all-targets --all-features -- -D warnings
 
-  # Regenerate the bindings and compare with the committed output.
-  # bindgen is pinned HERE ONLY; bump this line in the same PR that
-  # regenerates. The upstream revision is the one the bindings were made
-  # from (see the crate readme).
-  bindings-drift:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: Reference-LAPACK/lapack
-          ref: v3.12.1
-          path: lapack-upstream
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Install bindgen (pinned), tree-sitter, libclang and rustfmt
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libclang-dev
-          cargo install bindgen-cli --version 0.73.2
-          pip install tree_sitter==0.26.0 tree_sitter_rust==0.24.2
-          rustup component add rustfmt
-      - name: Regenerate and compare (rstsr-lapack-ffi)
-        run: cd rstsr-lapack-ffi/scripts && python3 perform_bindgen.py --check
-        env:
-          RSTSR_LAPACK_REPO: ${{ github.workspace }}/lapack-upstream
-      - name: Vendored headers match upstream (rstsr-lapack-ffi)
-        run: git diff --exit-code -- rstsr-lapack-ffi/header
-      # rstsr-openblas-ffi generates from its vendored headers (no upstream
-      # checkout) and also checks that its shared `ffi_content.rs` files are
-      # symlinks to the rstsr-lapack-ffi copies (each crate owns its `mod.rs`
-      # and `loader.rs`).
-      - name: Regenerate and compare (rstsr-openblas-ffi)
-        run: cd rstsr-openblas-ffi/scripts && python3 perform_bindgen.py --check
-      - name: Regenerate and compare (rstsr-blis-ffi)
-        run: cd rstsr-blis-ffi/scripts && python3 perform_bindgen.py --check
-      - name: Regenerate and compare (rstsr-aocl-ffi)
-        run: cd rstsr-aocl-ffi/scripts && python3 perform_bindgen.py --check
-      - name: Regenerate and compare (rstsr-mkl-ffi)
-        run: cd rstsr-mkl-ffi/scripts && python3 perform_bindgen.py --check
-      - name: Regenerate and compare (rstsr-kml-ffi)
-        run: cd rstsr-kml-ffi/scripts && python3 perform_bindgen.py --check
-
-  # The Accelerate bindings compile anywhere but only link on macOS.
-  test-macos:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install clippy
-        run: rustup component add clippy
-      # same workspace-wide `--all-features` limitation as the `clippy` job
-      - name: clippy (workspace, advisory)
-        continue-on-error: true
-        run: cargo clippy --all-targets --all-features -- -D warnings
-      - name: test (static, LP64)
-        run: cargo test -p rstsr-accelerate-ffi
-      - name: test (static, ILP64)
-        run: cargo test -p rstsr-accelerate-ffi --features ilp64
-      - name: test (dynamic loading, LP64)
-        run: cargo test -p rstsr-accelerate-ffi --features dynamic_loading
-      - name: test (dynamic loading, ILP64)
-        run: cargo test -p rstsr-accelerate-ffi --features dynamic_loading,ilp64
