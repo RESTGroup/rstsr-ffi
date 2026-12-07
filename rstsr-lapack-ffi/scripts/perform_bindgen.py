@@ -40,11 +40,14 @@ def assert_absent(pattern, token, what):
 
 
 # Per-module dynamic-loading facts (they were the hand-instantiated parts of
-# today's `mod.rs` templates): the `RSTSR_DYLOAD_<LIB_NAME>` suffix, the
-# display and link names, the accepted library-name stems (ILP64/LP64 family,
-# in candidate order) and the probe symbol checked when the libraries load.
-# `keep_all=False` would load only the first candidate that succeeds
-# (rstsr-openblas-ffi's rule); every lapack-ffi module keeps all.
+# today's templates): the `RSTSR_DYLOAD_<LIB_NAME>` suffix, the display and
+# link names, the accepted library-name stems (ILP64/LP64 family, in candidate
+# order) and the probe symbol checked when the libraries load. They are
+# emitted into each module's `loader.rs`, the crate-local file beside the
+# shared, symlinkable `ffi_content.rs` and the crate-owned `mod.rs`.
+# `keep_all=False` would load only the first
+# candidate that succeeds (rstsr-openblas-ffi's rule); every lapack-ffi module
+# keeps all.
 LOADER_BY_MODULE = {
     "blas": dict(lib_name="BLAS", show="BLAS", link="blas", variants=["blas", "lapack", "lapacke"], probe="dgemm_"),
     "cblas": dict(lib_name="CBLAS", show="CBLAS", link="blas", variants=["blas", "lapack", "lapacke"], probe="cblas_dgemm"),
@@ -54,6 +57,16 @@ LOADER_BY_MODULE = {
         lib_name="LAPACKE", show="LAPACKE utilities", link="lapacke", variants=["lapacke"], probe="LAPACKE_cgb_trans"
     ),
 }
+
+
+def write_module(dir_relative, token, token_extra=None):
+    """Write a module's three generated files: glue, shared bindings, crate-local loader."""
+    with open(f"{dir_relative}/mod.rs", "w") as f:
+        f.write(util_dyload.dyload_mod_rs())
+    with open(f"{dir_relative}/ffi_content.rs", "w") as f:
+        f.write(util_dyload.dyload_ffi_content(token, token_extra))
+    with open(f"{dir_relative}/loader.rs", "w") as f:
+        f.write(util_dyload.dyload_loader(LOADER_BY_MODULE[dir_relative]))
 
 
 path_cwd = os.path.abspath(os.getcwd())
@@ -245,14 +258,8 @@ for key, item in util_dyload.dyload_main(token).items():
     with open(f"{dir_relative}/{key}.rs", "w") as f:
         f.write(item)
 
-# unified single-file module (the crate compiles this one; the five legacy
-# files above remain only as symlink targets for the sibling crates until
-# their batches migrate — see PLAN.md §4 of the 2026-12-06 binding-style grill).
-# The loader is generated per module from LOADER_BY_MODULE: the per-module
-# facts of today's templates (environment-variable suffix, display and link
-# names, accepted library-name variants, probe symbol).
-with open(f"{dir_relative}/mod.rs", "w") as f:
-    f.write(util_dyload.dyload_main_unified(token, loader=LOADER_BY_MODULE[dir_relative]))
+# unified module: the shared bindings file plus the crate-local loader.
+write_module(dir_relative, token)
 # -
 
 # ## CBLAS handling
@@ -342,14 +349,8 @@ for key, item in util_dyload.dyload_main(token).items():
     with open(f"{dir_relative}/{key}.rs", "w") as f:
         f.write(item)
 
-# unified single-file module (the crate compiles this one; the five legacy
-# files above remain only as symlink targets for the sibling crates until
-# their batches migrate — see PLAN.md §4 of the 2026-12-06 binding-style grill).
-# The loader is generated per module from LOADER_BY_MODULE: the per-module
-# facts of today's templates (environment-variable suffix, display and link
-# names, accepted library-name variants, probe symbol).
-with open(f"{dir_relative}/mod.rs", "w") as f:
-    f.write(util_dyload.dyload_main_unified(token, loader=LOADER_BY_MODULE[dir_relative]))
+# unified module: the shared bindings file plus the crate-local loader.
+write_module(dir_relative, token)
 # -
 
 # ## LAPACK handling
@@ -417,14 +418,8 @@ for key, item in util_dyload.dyload_main(token).items():
     with open(f"{dir_relative}/{key}.rs", "w") as f:
         f.write(item)
 
-# unified single-file module (the crate compiles this one; the five legacy
-# files above remain only as symlink targets for the sibling crates until
-# their batches migrate — see PLAN.md §4 of the 2026-12-06 binding-style grill).
-# The loader is generated per module from LOADER_BY_MODULE: the per-module
-# facts of today's templates (environment-variable suffix, display and link
-# names, accepted library-name variants, probe symbol).
-with open(f"{dir_relative}/mod.rs", "w") as f:
-    f.write(util_dyload.dyload_main_unified(token, loader=LOADER_BY_MODULE[dir_relative]))
+# unified module: the shared bindings file plus the crate-local loader.
+write_module(dir_relative, token)
 # -
 
 # ## LAPACKE handling
@@ -487,14 +482,8 @@ for key, item in util_dyload.dyload_main(token).items():
     with open(f"{dir_relative}/{key}.rs", "w") as f:
         f.write(item)
 
-# unified single-file module (the crate compiles this one; the five legacy
-# files above remain only as symlink targets for the sibling crates until
-# their batches migrate — see PLAN.md §4 of the 2026-12-06 binding-style grill).
-# The loader is generated per module from LOADER_BY_MODULE: the per-module
-# facts of today's templates (environment-variable suffix, display and link
-# names, accepted library-name variants, probe symbol).
-with open(f"{dir_relative}/mod.rs", "w") as f:
-    f.write(util_dyload.dyload_main_unified(token, loader=LOADER_BY_MODULE[dir_relative]))
+# unified module: the shared bindings file plus the crate-local loader.
+write_module(dir_relative, token)
 # -
 
 # ## LAPACKE_utils handling
@@ -553,14 +542,8 @@ for key, item in util_dyload.dyload_main(token).items():
     with open(f"{dir_relative}/{key}.rs", "w") as f:
         f.write(item)
 
-# unified single-file module (the crate compiles this one; the five legacy
-# files above remain only as symlink targets for the sibling crates until
-# their batches migrate — see PLAN.md §4 of the 2026-12-06 binding-style grill).
-# The loader is generated per module from LOADER_BY_MODULE: the per-module
-# facts of today's templates (environment-variable suffix, display and link
-# names, accepted library-name variants, probe symbol).
-with open(f"{dir_relative}/mod.rs", "w") as f:
-    f.write(util_dyload.dyload_main_unified(token, loader=LOADER_BY_MODULE[dir_relative]))
+# unified module: the shared bindings file plus the crate-local loader.
+write_module(dir_relative, token)
 # -
 
 # ## Check mode (`--check`)

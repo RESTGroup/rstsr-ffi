@@ -9,13 +9,13 @@ Netlib LAPACK (C/Fortran) source code is available on [github](https://github.co
 This crate is not official bindgen project. It is originally intended to serve rust tensor toolkit [RSTSR](https://github.com/RESTGroup/rstsr) and rust electronic structure toolkit [REST](https://gitee.com/RESTGroup/rest).
 
 - **Audience**: Anyone uses BLAS and LAPACK function may also find it useful, not only RSTSR or REST program developers.
-- **Pure Extern or Dynamic Loading**: This crate supports either pure extern (usual FFI, requires dynamic or static linking) and dynamic-loading, by cargo feature `dynamic-loading`.
+- **Pure Extern or Dynamic Loading**: This crate supports either pure extern (usual FFI, requires dynamic or static linking) and dynamic-loading, by cargo feature `dynamic_loading`.
 
 ## Dynamic loading
 
 This crate supports dynamic loading.
 
-If you want to use dynamic loading, please enable cargo feature `dynamic-loading` when cargo build.
+If you want to use dynamic loading, please enable cargo feature `dynamic_loading` when cargo build.
 
 The dynamic loading will find the proper library when a function of that module is first called.
 - This crate will automatically detect proper libraries, if these libraries are in environmental path `LD_LIBRARY_PATH` (Linux) `DYLD_LIBRARY_PATH` (Mac OS), `PATH` (Windows).
@@ -46,7 +46,7 @@ Default features:
 
 Optional features:
 
-- `dynamic-loading`: Supports dynamic loading.
+- `dynamic_loading`: Supports dynamic loading.
 - `ilp64`: Use `int64_t` for dimension specification, or lapack error code types if this feature specified. Otherwise, use `int32_t`.
     - Please note that in LAPACKE, matrix layout (mostly the first argument in LAPACKE functions) is always `core::ffi::c_int`, dependent to c compiler.
 - `lapacke`: Include LAPACKE bindgens.
@@ -56,20 +56,21 @@ Optional features:
 
 - `header`: Header files copied (or renamed) from original source.
 - `scripts`: Script to generate FFI bindgens (`perform_bindgen.py --check` compares the committed output with a fresh regeneration).
-- `src`: FFI bindings, one self-contained module per directory (`blas`, `cblas`, `lapack`, `lapacke`, `lapacke_utils`):
-    - `mod.rs`: Generated. The module's dynamic-loading loader (the public constants `MOD_NAME`, `LIB_NAME`, `LIB_NAME_SHOW`, `LIB_NAME_LINK`, candidate lists, probe symbol, panic texts — the per-module facts come from a table in the script), the types as bindgen wrote them, then one `unsafe` wrapper per function (lazy per-symbol lookup under `dynamic-loading`, linked symbol otherwise) and one accessor per data global.
+- `src`: FFI bindings, one module per directory (`blas`, `cblas`, `lapack`, `lapacke`, `lapacke_utils`):
+    - `mod.rs`: Generated, crate-owned glue. The public `MOD_NAME` constant, `mod ffi_content` with a re-export of the bindings, and `mod loader` with re-exports of `LIB_NAME`, `LIB_NAME_SHOW`, `LIB_NAME_LINK` and, under `dynamic_loading`, `lookup`, `lookup_ptr`, `try_lookup_ptr`, `loaded_library_paths`. Not symlinked.
+    - `ffi_content.rs`: Generated, crate-independent. The types as bindgen wrote them, then one `unsafe` wrapper per function (lazy per-symbol lookup under `dynamic_loading`, linked symbol otherwise), and one accessor per data global. Being crate-independent, it is symlinked by the sibling crates that share the module.
+    - `loader.rs`: Generated, crate-specific. The dynamic-loading facts: the public constants (from the per-module table in the script), the candidate lists, probe symbol and panic texts. Each crate that compiles the module owns its `loader.rs`, so the module can load that crate's library; it is never symlinked.
     - `ffi_base.rs`, `ffi_extern.rs`, `dyload_struct.rs`, `dyload_initializer.rs`, `dyload_compatible.rs`: Legacy generated files. They are kept only as symlink targets for the sibling crates of this repository that link these modules, and are not compiled by this crate; they are removed once all sibling crates have migrated.
-- `tests/playground.rs`: Runtime tests calling one function per module through the lazy lookup (require `dynamic-loading` and a BLAS/LAPACK library at test time).
+- `tests/playground.rs`: Runtime tests calling one function per module through the lazy lookup (require `dynamic_loading` and a BLAS/LAPACK library at test time).
 
-Please note that the sibling crates link these files by **git symlinks**: on Windows, a checkout needs `core.symlinks = true` (and a developer-mode/command-line environment that permits symlinks), otherwise the linked module files are missing. This repository's CI runs on Linux and macOS only.
+Please note that the sibling crates link these files by **git symlinks** — the legacy five-file set above, and also the `lapack` / `lapacke` `ffi_content.rs` for `rstsr-openblas-ffi` (whose `mod.rs` and `loader.rs` stay crate-owned): on Windows, a checkout needs `core.symlinks = true` (and a developer-mode/command-line environment that permits symlinks), otherwise the linked module files are missing. This repository's CI runs on Linux and macOS only.
 
 ## Changelog
 
 - v0.6.0
 
-    - **API Breaking**: Cargo feature `dynamic_loading` is renamed to `dynamic-loading` (no alias).
-    - **API Breaking**: Each module is now one generated `mod.rs` file (the current cudarc `sys` style). Functions are `unsafe fn` wrappers with the same signatures in both modes; variadic functions (such as `cblas_xerbla`) take their named parameters only, in both modes. `DyLoadLib`, `dyload_lib()` and `__libraries*` are removed; `loaded_library_paths()` of each module reports the loaded libraries. `MOD_NAME`, `LIB_NAME`, `LIB_NAME_SHOW` and `LIB_NAME_LINK` remain public.
-    - **Enhancements**: Loading is lazy and per symbol, which makes debug builds much smaller and faster; a missing symbol is reported with its module and the loaded library paths. The loader is generated into each module's `mod.rs` from a per-module table in the script (library names, candidates, probe symbol, panic texts). `scripts/perform_bindgen.py --check` verifies the committed output.
+    - **API Breaking**: Each module is now a crate-owned `mod.rs` (glue), a crate-independent `ffi_content.rs` (the bindings, current cudarc `sys` style) and a crate-local `loader.rs`. Functions are `unsafe fn` wrappers with the same signatures in both modes; variadic functions (such as `cblas_xerbla`) take their named parameters only, in both modes. `DyLoadLib`, `dyload_lib()` and `__libraries*` are removed; `loaded_library_paths()` of each module reports the loaded libraries. `MOD_NAME`, `LIB_NAME`, `LIB_NAME_SHOW` and `LIB_NAME_LINK` remain public.
+    - **Enhancements**: Loading is lazy and per symbol, which makes debug builds much smaller and faster; a missing symbol is reported with its module and the loaded library paths. The loader (library names, candidates, probe symbol, panic texts, from a per-module table in the script) is generated into each module's `loader.rs`, next to the crate-independent `ffi_content.rs` and the crate-owned `mod.rs`; a shared module's `ffi_content.rs` can therefore be symlinked while each crate keeps its own loading path. `scripts/perform_bindgen.py --check` verifies the committed output.
 
 - v0.5.0
 

@@ -4,7 +4,7 @@
 //! merge with hand-written code. Most require a BLAS/LAPACK shared library at
 //! test time (the system one, or `RSTSR_DYLOAD_*`).
 
-#![cfg(feature = "dynamic-loading")]
+#![cfg(feature = "dynamic_loading")]
 
 #[cfg(all(test, feature = "blas"))]
 mod blas {

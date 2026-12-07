@@ -19,7 +19,7 @@ default = ["blas", "cblas", "lapack"]
 
 ilp64 = ["rstsr-cblas-base/ilp64"]
 lp64_as_int = ["rstsr-cblas-base/lp64_as_int"]
-dynamic-loading = ["dep:libloading"]
+dynamic_loading = ["dep:libloading"]
 
 blas = []
 cblas = []
