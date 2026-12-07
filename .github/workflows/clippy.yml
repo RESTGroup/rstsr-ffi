@@ -46,6 +46,25 @@ jobs:
         run: cargo clippy -p rstsr-openblas-ffi --all-targets -- -D warnings
       - name: clippy (rstsr-openblas-ffi, all features)
         run: cargo clippy -p rstsr-openblas-ffi --all-targets --all-features -- -D warnings
+      # The remaining vendor bindings use the same unified form. `--all-features`
+      # is valid under clippy for each of them; blis pair-disables flame+ilp64
+      # only outside clippy.
+      - name: clippy (rstsr-blis-ffi, default features)
+        run: cargo clippy -p rstsr-blis-ffi --all-targets -- -D warnings
+      - name: clippy (rstsr-blis-ffi, all features)
+        run: cargo clippy -p rstsr-blis-ffi --all-targets --all-features -- -D warnings
+      - name: clippy (rstsr-aocl-ffi, default features)
+        run: cargo clippy -p rstsr-aocl-ffi --all-targets -- -D warnings
+      - name: clippy (rstsr-aocl-ffi, all features)
+        run: cargo clippy -p rstsr-aocl-ffi --all-targets --all-features -- -D warnings
+      - name: clippy (rstsr-mkl-ffi, default features)
+        run: cargo clippy -p rstsr-mkl-ffi --all-targets -- -D warnings
+      - name: clippy (rstsr-mkl-ffi, all features)
+        run: cargo clippy -p rstsr-mkl-ffi --all-targets --all-features -- -D warnings
+      - name: clippy (rstsr-kml-ffi, default features)
+        run: cargo clippy -p rstsr-kml-ffi --all-targets -- -D warnings
+      - name: clippy (rstsr-kml-ffi, all features)
+        run: cargo clippy -p rstsr-kml-ffi --all-targets --all-features -- -D warnings
 
   # Regenerate the bindings and compare with the committed output.
   # bindgen is pinned HERE ONLY; bump this line in the same PR that
@@ -81,6 +100,14 @@ jobs:
       # to the rstsr-lapack-ffi copies.
       - name: Regenerate and compare (rstsr-openblas-ffi)
         run: cd rstsr-openblas-ffi/scripts && python3 perform_bindgen.py --check
+      - name: Regenerate and compare (rstsr-blis-ffi)
+        run: cd rstsr-blis-ffi/scripts && python3 perform_bindgen.py --check
+      - name: Regenerate and compare (rstsr-aocl-ffi)
+        run: cd rstsr-aocl-ffi/scripts && python3 perform_bindgen.py --check
+      - name: Regenerate and compare (rstsr-mkl-ffi)
+        run: cd rstsr-mkl-ffi/scripts && python3 perform_bindgen.py --check
+      - name: Regenerate and compare (rstsr-kml-ffi)
+        run: cd rstsr-kml-ffi/scripts && python3 perform_bindgen.py --check
 
   # The Accelerate bindings compile anywhere but only link on macOS.
   test-macos:

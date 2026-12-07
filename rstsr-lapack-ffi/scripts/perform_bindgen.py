@@ -254,10 +254,6 @@ dir_relative = "blas"
 
 shutil.rmtree(dir_relative, ignore_errors=True)
 os.makedirs(dir_relative)
-for key, item in util_dyload.dyload_main(token).items():
-    with open(f"{dir_relative}/{key}.rs", "w") as f:
-        f.write(item)
-
 # unified module: the shared bindings file plus the crate-local loader.
 write_module(dir_relative, token)
 # -
@@ -345,10 +341,6 @@ dir_relative = "cblas"
 
 shutil.rmtree(dir_relative, ignore_errors=True)
 os.makedirs(dir_relative)
-for key, item in util_dyload.dyload_main(token).items():
-    with open(f"{dir_relative}/{key}.rs", "w") as f:
-        f.write(item)
-
 # unified module: the shared bindings file plus the crate-local loader.
 write_module(dir_relative, token)
 # -
@@ -414,10 +406,6 @@ dir_relative = "lapack"
 
 shutil.rmtree(dir_relative, ignore_errors=True)
 os.makedirs(dir_relative)
-for key, item in util_dyload.dyload_main(token).items():
-    with open(f"{dir_relative}/{key}.rs", "w") as f:
-        f.write(item)
-
 # unified module: the shared bindings file plus the crate-local loader.
 write_module(dir_relative, token)
 # -
@@ -478,10 +466,6 @@ dir_relative = "lapacke"
 
 shutil.rmtree(dir_relative, ignore_errors=True)
 os.makedirs(dir_relative)
-for key, item in util_dyload.dyload_main(token).items():
-    with open(f"{dir_relative}/{key}.rs", "w") as f:
-        f.write(item)
-
 # unified module: the shared bindings file plus the crate-local loader.
 write_module(dir_relative, token)
 # -
@@ -538,10 +522,6 @@ dir_relative = "lapacke_utils"
 
 shutil.rmtree(dir_relative, ignore_errors=True)
 os.makedirs(dir_relative)
-for key, item in util_dyload.dyload_main(token).items():
-    with open(f"{dir_relative}/{key}.rs", "w") as f:
-        f.write(item)
-
 # unified module: the shared bindings file plus the crate-local loader.
 write_module(dir_relative, token)
 # -

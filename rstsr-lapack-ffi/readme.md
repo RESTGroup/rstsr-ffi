@@ -60,10 +60,10 @@ Optional features:
     - `mod.rs`: Generated, crate-owned glue. The public `MOD_NAME` constant, `mod ffi_content` with a re-export of the bindings, and `mod loader` with re-exports of `LIB_NAME`, `LIB_NAME_SHOW`, `LIB_NAME_LINK` and, under `dynamic_loading`, `lookup`, `lookup_ptr`, `try_lookup_ptr`, `loaded_library_paths`. Not symlinked.
     - `ffi_content.rs`: Generated, crate-independent. The types as bindgen wrote them, then one `unsafe` wrapper per function (lazy per-symbol lookup under `dynamic_loading`, linked symbol otherwise), and one accessor per data global. Being crate-independent, it is symlinked by the sibling crates that share the module.
     - `loader.rs`: Generated, crate-specific. The dynamic-loading facts: the public constants (from the per-module table in the script), the candidate lists, probe symbol and panic texts. Each crate that compiles the module owns its `loader.rs`, so the module can load that crate's library; it is never symlinked.
-    - `ffi_base.rs`, `ffi_extern.rs`, `dyload_struct.rs`, `dyload_initializer.rs`, `dyload_compatible.rs`: Legacy generated files. They are kept only as symlink targets for the sibling crates of this repository that link these modules, and are not compiled by this crate; they are removed once all sibling crates have migrated.
+    - The legacy five-file set (`ffi_base.rs`, `ffi_extern.rs`, `dyload_struct.rs`, `dyload_initializer.rs`, `dyload_compatible.rs`) has been removed now that every sibling crate links `ffi_content.rs`.
 - `tests/playground.rs`: Runtime tests calling one function per module through the lazy lookup (require `dynamic_loading` and a BLAS/LAPACK library at test time).
 
-Please note that the sibling crates link these files by **git symlinks** — the legacy five-file set above, and also the `lapack` / `lapacke` `ffi_content.rs` for `rstsr-openblas-ffi` (whose `mod.rs` and `loader.rs` stay crate-owned): on Windows, a checkout needs `core.symlinks = true` (and a developer-mode/command-line environment that permits symlinks), otherwise the linked module files are missing. This repository's CI runs on Linux and macOS only.
+Please note that the sibling crates link the shared modules' `ffi_content.rs` by **git symlinks** (their `mod.rs` and `loader.rs` stay crate-owned): on Windows, a checkout needs `core.symlinks = true` (and a developer-mode/command-line environment that permits symlinks), otherwise the linked module files are missing. This repository's CI runs on Linux and macOS only.
 
 ## Changelog
 
@@ -71,6 +71,7 @@ Please note that the sibling crates link these files by **git symlinks** — the
 
     - **API Breaking**: Each module is now a crate-owned `mod.rs` (glue), a crate-independent `ffi_content.rs` (the bindings, current cudarc `sys` style) and a crate-local `loader.rs`. Functions are `unsafe fn` wrappers with the same signatures in both modes; variadic functions (such as `cblas_xerbla`) take their named parameters only, in both modes. `DyLoadLib`, `dyload_lib()` and `__libraries*` are removed; `loaded_library_paths()` of each module reports the loaded libraries. `MOD_NAME`, `LIB_NAME`, `LIB_NAME_SHOW` and `LIB_NAME_LINK` remain public.
     - **Enhancements**: Loading is lazy and per symbol, which makes debug builds much smaller and faster; a missing symbol is reported with its module and the loaded library paths. The loader (library names, candidates, probe symbol, panic texts, from a per-module table in the script) is generated into each module's `loader.rs`, next to the crate-independent `ffi_content.rs` and the crate-owned `mod.rs`; a shared module's `ffi_content.rs` can therefore be symlinked while each crate keeps its own loading path. `scripts/perform_bindgen.py --check` verifies the committed output.
+    - **Dev infrastructure**: With all sibling crates migrated, the legacy five-file output is no longer generated for these modules; `scripts/perform_bindgen.py` emits only `mod.rs`, `ffi_content.rs` and `loader.rs`.
 
 - v0.5.0
 

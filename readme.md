@@ -42,6 +42,7 @@ Babel tower is awesome for sure, however, when it is not built, we'd better stil
     [profile.dev.package.rstsr-mkl-ffi]
     opt-level = 0
     debug = false
+    incremental = false
     ```
 
 ## License
