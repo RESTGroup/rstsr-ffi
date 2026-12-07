@@ -3,11 +3,12 @@
 # This python file can also be opened by Jupyter notebook with jupytext extension.
 
 # The vendored headers in `../header` are the binding input; they are copied from the macOS
-# SDK (`../../header/PROVENANCE.md`). Regeneration needs `bindgen` 0.73.2, the SDK sysroot
+# SDK (`../header/PROVENANCE.md`). Regeneration needs `bindgen` 0.73.2, the SDK sysroot
 # for `<os/availability.h>`, and a python with `tree_sitter` installed (a venv is enough).
 
 # The bindings target the new LAPACK interface (`ACCELERATE_NEW_LAPACK`), whose C identifiers
-# equal the netlib ones; only the link names carry Apple's `$NEWLAPACK` suffix.
+# equal the netlib ones; only the link names carry Apple's `$NEWLAPACK` suffix. The dynamic-loading
+# probes name the looked-up symbols, so they follow the `ilp64` feature like the wrappers do.
 
 import os
 import re
@@ -54,6 +55,54 @@ def assert_functions(token, module, expected, expected_link_names):
         f"{module}: expected {expected_link_names} link names, got {count}"
     )
 
+
+# Per-module dynamic-loading facts. The framework is not a `lib*` file, so the
+# loader carries its absolute bundle paths; it also accepts `RSTSR_DYLOAD_*`.
+_FRAMEWORK_CANDIDATES = """\
+        candidates.extend(
+            [
+                "/System/Library/Frameworks/Accelerate.framework/Versions/A/Accelerate",
+                "/System/Library/Frameworks/Accelerate.framework/Versions/Current/Accelerate",
+                "/System/Library/Frameworks/Accelerate.framework/Accelerate",
+                "/System/Library/Frameworks/Accelerate.framework/Frameworks/vecLib.framework/vecLib",
+                "/System/Library/Frameworks/Accelerate.framework/Frameworks/vecLib.framework/Versions/A/vecLib",
+            ]
+            .map(|s| s.to_string()),
+        );"""
+
+
+def newlapack_probes(identifier):
+    """The probe names the looked-up symbol; its width follows the `ilp64` feature."""
+    return [
+        ('not(feature = "ilp64")', [f"{identifier}$NEWLAPACK"]),
+        ('feature = "ilp64"', [f"{identifier}$NEWLAPACK$ILP64"]),
+    ]
+
+
+LOADER_BY_MODULE = {
+    "blas": dict(
+        lib_name="ACCELERATE", show="Accelerate", link="Accelerate",
+        variants=[], probes=newlapack_probes("dgemm"), keep_all=True,
+        extra_candidates=_FRAMEWORK_CANDIDATES,
+    ),
+    "cblas": dict(
+        lib_name="ACCELERATE", show="Accelerate", link="Accelerate",
+        variants=[], probes=newlapack_probes("cblas_dgemm"), keep_all=True,
+        extra_candidates=_FRAMEWORK_CANDIDATES,
+    ),
+    "lapack": dict(
+        lib_name="ACCELERATE", show="Accelerate", link="Accelerate",
+        variants=[], probes=newlapack_probes("dgesv"), keep_all=True,
+        extra_candidates=_FRAMEWORK_CANDIDATES,
+    ),
+    "thread_api": dict(
+        lib_name="ACCELERATE", show="Accelerate", link="Accelerate",
+        variants=[], probes=["BLASGetThreading"], keep_all=True,
+        extra_candidates=_FRAMEWORK_CANDIDATES,
+    ),
+}
+
+MODULES = ["blas", "cblas", "lapack", "thread_api"]
 
 # ## Bindgen configuration
 
@@ -119,7 +168,10 @@ def ilp64_link_names(token, module):
 
 
 def finalize(token):
-    """Drop the `::core::` prefixes bindgen writes, and expose the shared base types."""
+    """Drop the `::core::` prefixes bindgen writes, and expose the shared base types.
+
+    bindgen's provenance stamp is kept, as in every other crate of the workspace.
+    """
     token = token.replace("::core::ffi::", "").replace("::core::option::", "")
     return (
         """
@@ -131,19 +183,19 @@ pub use rstsr_cblas_base::*;
     )
 
 
-def write_module(name, token, expected_symbols=None):
+def write_module(name, token, expected_functions):
+    """Write the three generated files of one module into the scratch tree."""
     directory = f"{path_temp}/{name}"
     shutil.rmtree(directory, ignore_errors=True)
     os.makedirs(directory)
-    for key, item in util_dyload.dyload_main(token).items():
-        with open(f"{directory}/{key}.rs", "w") as f:
-            f.write(item)
-    if expected_symbols is not None:
-        # the initializer is the only piece that may look symbols up, and it must carry
-        # one lookup per width
-        with open(f"{directory}/dyload_initializer.rs", "r") as f:
-            initializer = f.read()
-        assert initializer.count('get_symbol(&libs, b"') == expected_symbols, name
+    with open(f"{directory}/mod.rs", "w") as f:
+        f.write(util_dyload.dyload_mod_rs())
+    content = util_dyload.dyload_ffi_content(token)
+    assert content.count("pub unsafe fn ") == expected_functions, name
+    with open(f"{directory}/ffi_content.rs", "w") as f:
+        f.write(content)
+    with open(f"{directory}/loader.rs", "w") as f:
+        f.write(util_dyload.dyload_loader(LOADER_BY_MODULE[name]))
 
 
 # ## BLAS handling
@@ -156,7 +208,7 @@ token = sub_required(r"(?m)^pub type blas_int = [^\n]*\n", "", token)
 assert_absent(r"pub type\s+blas_int\s*=", token, "local blas_int type alias")
 
 token, n_symbols = ilp64_link_names(token, "blas")
-write_module("blas", finalize(token), expected_symbols=2 * n_symbols)
+write_module("blas", finalize(token), expected_functions=151)
 
 # ## CBLAS handling
 
@@ -176,7 +228,7 @@ assert_absent(
 )
 
 token, n_symbols = ilp64_link_names(token, "cblas")
-write_module("cblas", finalize(token), expected_symbols=2 * n_symbols)
+write_module("cblas", finalize(token), expected_functions=159)
 
 # ## LAPACK handling
 
@@ -193,7 +245,7 @@ assert_absent(r"__LAPACK_(int|bool)\b", token, "Apple integer alias")
 assert_absent(r"LAPACK_\w+_SELECT\w*\s*=", token, "unexpected netlib select alias")
 
 token, n_symbols = ilp64_link_names(token, "lapack")
-write_module("lapack", finalize(token), expected_symbols=2 * n_symbols)
+write_module("lapack", finalize(token), expected_functions=2054)
 
 # ## Thread API handling
 
@@ -211,12 +263,19 @@ for option in ["BLAS_THREADING_MULTI_THREADED", "BLAS_THREADING_SINGLE_THREADED"
 
 # the thread API symbols have no `$NEWLAPACK` suffix, so ILP64 does not change them
 token = finalize(token)
-write_module("thread_api", token)
+write_module("thread_api", token, expected_functions=2)
+
+# ## Check mode (`--check`)
+
+if "--check" in sys.argv:
+    util_dyload.check_generated_modules(path_temp, path_out, MODULES)
+    sys.exit(0)
 
 # ## Move FFI binding files to output
 
-for name in ["blas", "cblas", "lapack", "thread_api"]:
-    shutil.copytree(f"{path_temp}/{name}", f"{path_out}/src/{name}", dirs_exist_ok=True)
+for name in MODULES:
+    shutil.rmtree(f"{path_out}/src/{name}", ignore_errors=True)
+    shutil.copytree(f"{path_temp}/{name}", f"{path_out}/src/{name}")
 
 # ## Cargo fmt
 

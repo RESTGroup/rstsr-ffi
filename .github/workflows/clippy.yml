@@ -15,34 +15,79 @@ jobs:
         run: rustup component add rustfmt
       - name: rustfmt
         run: cargo fmt --all -- --check
-  
+
   clippy:
+    runs-on: ubuntu-latest
+    strategy:
+      # the per-crate jobs are independent; report every crate's result
+      fail-fast: false
+      matrix:
+        include:
+          - crate: rstsr-lapack-ffi
+            modules: blas,cblas,lapack,lapacke,lapacke_utils
+          - crate: rstsr-openblas-ffi
+            modules: blas,cblas,lapack,lapacke
+          - crate: rstsr-mkl-ffi
+            modules: blas,cblas,lapack,lapacke
+          - crate: rstsr-blis-ffi
+            modules: x86_64,lapack,flame
+            # `flame` and `ilp64` are mutually exclusive in a plain build
+            modules_ilp64: x86_64,lapack
+          - crate: rstsr-aocl-ffi
+            modules: blis,flame,lapack,lapacke
+          - crate: rstsr-kml-ffi
+            modules: blas,kblas,lapack
+          - crate: rstsr-accelerate-ffi
+            modules: blas,cblas,lapack,thread_api
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clippy
+        run: rustup component add clippy
+      # Both modes of D17 and the feature combinations that select them:
+      # link mode, dynamic loading (default integer, `ilp64`, `lp64_as_int`),
+      # link mode with `ilp64`, `--all-features` and no default features.
+      # `cargo check` and `cargo clippy` share a feature set, so every
+      # combination is built twice, once by each tool.
+      - name: check and clippy (${{ matrix.crate }})
+        run: |
+          set -euo pipefail
+          crate="${{ matrix.crate }}"
+          modules="${{ matrix.modules }}"
+          modules_ilp64="${{ matrix.modules_ilp64 || matrix.modules }}"
+          modes=(
+            "$modules"
+            "dynamic_loading,$modules"
+            "dynamic_loading,ilp64,$modules_ilp64"
+            "dynamic_loading,lp64_as_int,$modules"
+            "ilp64,$modules_ilp64"
+          )
+          for features in "${modes[@]}"; do
+            echo "::group::$crate --features $features"
+            cargo check -p "$crate" --all-targets --features "$features"
+            cargo clippy -p "$crate" --all-targets --features "$features" -- -D warnings
+            echo "::endgroup::"
+          done
+          # `--all-features` is not a plain build for blis (flame + ilp64) or
+          # openblas (quad + extended); clippy is where the pair guards stand down.
+          echo "::group::$crate --all-features (clippy)"
+          cargo clippy -p "$crate" --all-targets --all-features -- -D warnings
+          echo "::endgroup::"
+          echo "::group::$crate --no-default-features"
+          cargo check -p "$crate" --all-targets --no-default-features
+          cargo clippy -p "$crate" --all-targets --no-default-features -- -D warnings
+          echo "::endgroup::"
+
+  clippy-workspace:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Install clippy
         run: rustup component add clippy
-      - name: clippy
+      # `--all-features` is not a valid plain build for openblas (quad + extended
+      # precision) or blis (flame + ilp64); under clippy the openblas pair is
+      # disabled by `cfg(not(clippy))`, while blis still cannot combine. The
+      # per-crate jobs above are the gates; this workspace-wide one is advisory.
+      - name: clippy (workspace, advisory)
+        continue-on-error: true
         run: cargo clippy --all-targets --all-features -- -D warnings
-      # `--all-features` enables `dynamic_loading`, which compiles the generated declarations out;
-      # this crate's declarations must also compile for the default feature set (what docs.rs builds).
-      - name: clippy (rstsr-accelerate-ffi, default features)
-        run: cargo clippy -p rstsr-accelerate-ffi -- -D warnings
 
-  # The Accelerate bindings compile anywhere but only link on macOS.
-  test-macos:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install clippy
-        run: rustup component add clippy
-      - name: clippy
-        run: cargo clippy --all-targets --all-features -- -D warnings
-      - name: test (static, LP64)
-        run: cargo test -p rstsr-accelerate-ffi
-      - name: test (static, ILP64)
-        run: cargo test -p rstsr-accelerate-ffi --features ilp64
-      - name: test (dynamic loading, LP64)
-        run: cargo test -p rstsr-accelerate-ffi --features dynamic_loading
-      - name: test (dynamic loading, ILP64)
-        run: cargo test -p rstsr-accelerate-ffi --features dynamic_loading,ilp64

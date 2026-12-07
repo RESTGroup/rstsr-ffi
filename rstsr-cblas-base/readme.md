@@ -21,6 +21,4 @@ Both cargo features are not enabled by default.
 
 ## Changelog
 
-- v0.1.2 -- 2026-09-01
-
-    - Fix: Declare `#![no_std]` for embedded targets (RESTGroup/rstsr-ffi#13).
+See [`CHANGELOG.md`](https://github.com/RESTGroup/rstsr-ffi/blob/main/rstsr-cblas-base/CHANGELOG.md) for the release notes of each version.

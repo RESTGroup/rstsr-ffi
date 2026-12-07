@@ -4,9 +4,6 @@ import subprocess
 import os
 import shutil
 
-import sys
-sys.path.append("../..")
-import util_dyload
 
 path_cwd = os.path.abspath(os.getcwd())
 

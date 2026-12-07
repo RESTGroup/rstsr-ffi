@@ -34,15 +34,22 @@ Babel tower is awesome for sure, however, when it is not built, we'd better stil
 
 - This project just perform FFI bindings. No safe wrappers (especially for any computationally intensive working functions). Possibly minimal utility wrappers (such as results) in future, but that will not be promised.
 - We will probably only implement the latest version. Since it is FFI, non-existed function will not cause compile error if not linked; so whenever there is no API breaking changes, latest version should always fulfill demands of FFI callers. It is clearly better that FFI are also versioned along with FFI, so if you encountered problems or inconvenience related to library version, please raise issue for that.
-- If you encountered large compile time or disk consumption, you may consider add these lines in your Cargo.toml (for example of MKL bindgens):
 
-    ```toml
-    # this is only for MKL bindgens
-    # for other bindgen crates or compile targets, the configuration is similar
-    [profile.dev.package.rstsr-mkl-ffi]
-    opt-level = 0
-    debug = false
-    ```
+## Compile time and disk consumption
+
+If you encounter large compile time or disk consumption, add these lines to the `Cargo.toml` of
+your workspace, once per binding crate you use. They only take effect where your workspace is the
+build root: a profile inside these crates' own `Cargo.toml` never reaches your build.
+
+```toml
+[profile.dev.package.rstsr-openblas-ffi]   # repeat per crate
+incremental = false   # removes 46–70 % of the target directory of a cold debug build
+debug = false         # halves the rlib
+```
+
+Measured on cold `dynamic_loading` debug builds of these crates: the incremental cache is 57–86 % of
+the target directory, and these two lines remove 46–70 % of it (AOCL with FLAME and LAPACKE: 493 MB
+→ 149 MB; oneAPI MKL: 107 MB → 58 MB).
 
 ## License
 

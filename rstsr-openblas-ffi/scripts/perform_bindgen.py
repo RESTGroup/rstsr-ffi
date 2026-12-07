@@ -14,6 +14,76 @@ import sys
 sys.path.append("../..")
 import util_dyload
 
+# binding provenance; must match the pinned CI version
+subprocess.run(["bindgen", "--version"])
+
+# Per-module dynamic-loading facts, emitted into each module's `loader.rs`:
+# the `RSTSR_DYLOAD_<LIB_NAME>` suffix, display and link names, accepted
+# library-name stems and the probe symbol. `keep_all=False` keeps only the
+# first candidate that loads (loading two OpenBLAS copies into one process is
+# never wanted); `versioned=True` adds the versioned SONAME that some
+# distributions ship without an unversioned symlink.
+LOADER_BY_MODULE = {
+    "blas": dict(
+        lib_name="OPENBLAS",
+        show="OpenBLAS",
+        link="openblas",
+        variants=["openblas"],
+        probes=["dgemm_"],
+        keep_all=False,
+        versioned=True,
+    ),
+    "cblas": dict(
+        lib_name="OPENBLAS",
+        show="OpenBLAS",
+        link="openblas",
+        variants=["openblas"],
+        probes=["openblas_get_config"],
+        keep_all=False,
+        versioned=True,
+    ),
+    "lapack": dict(
+        lib_name="OPENBLAS",
+        show="OpenBLAS",
+        link="openblas",
+        variants=["openblas"],
+        probes=["dsyevd_"],
+        keep_all=False,
+        versioned=True,
+    ),
+    "lapacke": dict(
+        lib_name="OPENBLAS",
+        show="OpenBLAS",
+        link="openblas",
+        variants=["openblas"],
+        probes=["LAPACKE_dsyevd"],
+        keep_all=False,
+        versioned=True,
+    ),
+}
+
+
+def write_module(name, token, token_extra=None):
+    """Write an owned module: glue, shared bindings and the crate-local loader."""
+    shutil.rmtree(name, ignore_errors=True)
+    os.makedirs(name)
+    with open(f"{name}/mod.rs", "w") as f:
+        f.write(util_dyload.dyload_mod_rs())
+    with open(f"{name}/ffi_content.rs", "w") as f:
+        f.write(util_dyload.dyload_ffi_content(token, token_extra))
+    with open(f"{name}/loader.rs", "w") as f:
+        f.write(util_dyload.dyload_loader(LOADER_BY_MODULE[name]))
+
+
+def write_shared(name):
+    """Write the glue and crate-local loader of a module whose `ffi_content.rs` is a symlink."""
+    shutil.rmtree(name, ignore_errors=True)
+    os.makedirs(name)
+    with open(f"{name}/mod.rs", "w") as f:
+        f.write(util_dyload.dyload_mod_rs())
+    with open(f"{name}/loader.rs", "w") as f:
+        f.write(util_dyload.dyload_loader(LOADER_BY_MODULE[name]))
+
 
 def replace_required(token, old, new):
     """Text patch that must fire; a silent no-op means upstream changed format."""
@@ -174,13 +244,7 @@ pub use rstsr_cblas_base::*;
 # ### Dynamic-loading
 
 # +
-dir_relative = "blas"
-
-shutil.rmtree(dir_relative, ignore_errors=True)
-os.makedirs(dir_relative)
-for key, item in util_dyload.dyload_main(token).items():
-    with open(f"{dir_relative}/{key}.rs", "w") as f:
-        f.write(item)
+write_module("blas", token)
 # -
 # ## CBLAS handling
 
@@ -291,19 +355,52 @@ extern "C" {
 """
 
 # +
-dir_relative = "cblas"
-
-shutil.rmtree(dir_relative, ignore_errors=True)
-os.makedirs(dir_relative)
-for key, item in util_dyload.dyload_main(token, token_extra).items():
-    with open(f"{dir_relative}/{key}.rs", "w") as f:
-        f.write(item)
+write_module("cblas", token, token_extra)
 # -
+
+# ## LAPACK / LAPACKE loaders
+
+# The bindings (`ffi_content.rs`) are symlinked to `rstsr-lapack-ffi`; the
+# crate-owned `mod.rs` glue and the crate-local loader are generated here, so
+# the shared module still loads OpenBLAS instead of netlib LAPACK.
+
+write_shared("lapack")
+write_shared("lapacke")
+
+# ## Check mode (`--check`)
+
+MODULES = ["blas", "cblas", "lapack", "lapacke"]
+
+SHARED = {name: f"../../../rstsr-lapack-ffi/src/{name}/ffi_content.rs" for name in ["lapack", "lapacke"]}
+
+if "--check" in sys.argv:
+    # the shared `ffi_content.rs` is a symlink in the crate; give the temp
+    # module directory a local copy so plain `rustfmt` can resolve the child
+    # module (no unstable options).
+    for name, target in SHARED.items():
+        shared_file = f"{path_out}/../rstsr-lapack-ffi/src/{name}/ffi_content.rs"
+        if not os.path.exists(shared_file):
+            sys.exit(f"missing {shared_file}; run the rstsr-lapack-ffi generator first")
+        shutil.copy(shared_file, f"{path_temp}/{name}/ffi_content.rs")
+    util_dyload.check_generated_modules(path_temp, path_out, MODULES, SHARED)
+    sys.exit(0)
 
 # ## Move FFI binding files to output
 
 for name in ["blas", "cblas"]:
-    shutil.copytree(f"{path_temp}/{name}", f"{path_out}/src/{name}", dirs_exist_ok=True)
+    shutil.rmtree(f"{path_out}/src/{name}", ignore_errors=True)
+    shutil.copytree(f"{path_temp}/{name}", f"{path_out}/src/{name}")
+for name in ["lapack", "lapacke"]:
+    path_mod = f"{path_out}/src/{name}/mod.rs"
+    if os.path.islink(path_mod):
+        os.remove(path_mod)  # never write through a shared `mod.rs` link
+    shutil.copy(f"{path_temp}/{name}/mod.rs", path_mod)
+    shutil.copy(f"{path_temp}/{name}/loader.rs", f"{path_out}/src/{name}/loader.rs")
+    path_link = f"{path_out}/src/{name}/ffi_content.rs"
+    target = f"../../../rstsr-lapack-ffi/src/{name}/ffi_content.rs"
+    assert os.path.islink(path_link) and os.readlink(path_link) == target, (
+        f"src/{name}/ffi_content.rs must be a symlink to {target} (run the lapack-ffi generator first)"
+    )
 
 # ## Cargo fmt
 

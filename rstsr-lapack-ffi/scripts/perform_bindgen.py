@@ -15,6 +15,9 @@ import sys
 sys.path.append("../..")
 import util_dyload
 
+# Print the bindgen version so every generation run records its toolchain.
+print(subprocess.run(["bindgen", "--version"], capture_output=True, text=True, check=True).stdout.strip())
+
 
 def replace_required(token, old, new):
     """Text patch that must fire; a silent no-op means upstream changed format."""
@@ -33,6 +36,36 @@ def assert_absent(pattern, token, what):
     """Post-condition for a removal patch: the target must be gone."""
     match = re.search(pattern, token)
     assert match is None, f"{what} still present after post-processing: {match.group(0)!r}"
+
+
+# Per-module dynamic-loading facts (they were the hand-instantiated parts of
+# today's templates): the `RSTSR_DYLOAD_<LIB_NAME>` suffix, the display and
+# link names, the accepted library-name stems (ILP64/LP64 family, in candidate
+# order) and the probe symbol checked when the libraries load. They are
+# emitted into each module's `loader.rs`, the crate-local file beside the
+# shared, symlinkable `ffi_content.rs` and the crate-owned `mod.rs`.
+# `keep_all=False` would load only the first
+# candidate that succeeds (rstsr-openblas-ffi's rule); every lapack-ffi module
+# keeps all.
+LOADER_BY_MODULE = {
+    "blas": dict(lib_name="BLAS", show="BLAS", link="blas", variants=["blas", "lapack", "lapacke"], probes=["dgemm_"]),
+    "cblas": dict(lib_name="CBLAS", show="CBLAS", link="blas", variants=["blas", "lapack", "lapacke"], probes=["cblas_dgemm"]),
+    "lapack": dict(lib_name="LAPACK", show="LAPACK", link="lapack", variants=["lapack", "lapacke"], probes=["dsyevd_"]),
+    "lapacke": dict(lib_name="LAPACKE", show="LAPACKE", link="lapacke", variants=["lapacke"], probes=["LAPACKE_dsyevd"]),
+    "lapacke_utils": dict(
+        lib_name="LAPACKE", show="LAPACKE utilities", link="lapacke", variants=["lapacke"], probes=["LAPACKE_cgb_trans"]
+    ),
+}
+
+
+def write_module(dir_relative, token, token_extra=None):
+    """Write a module's three generated files: glue, shared bindings, crate-local loader."""
+    with open(f"{dir_relative}/mod.rs", "w") as f:
+        f.write(util_dyload.dyload_mod_rs())
+    with open(f"{dir_relative}/ffi_content.rs", "w") as f:
+        f.write(util_dyload.dyload_ffi_content(token, token_extra))
+    with open(f"{dir_relative}/loader.rs", "w") as f:
+        f.write(util_dyload.dyload_loader(LOADER_BY_MODULE[dir_relative]))
 
 
 path_cwd = os.path.abspath(os.getcwd())
@@ -220,9 +253,8 @@ dir_relative = "blas"
 
 shutil.rmtree(dir_relative, ignore_errors=True)
 os.makedirs(dir_relative)
-for key, item in util_dyload.dyload_main(token).items():
-    with open(f"{dir_relative}/{key}.rs", "w") as f:
-        f.write(item)
+# unified module: the shared bindings file plus the crate-local loader.
+write_module(dir_relative, token)
 # -
 
 # ## CBLAS handling
@@ -308,9 +340,8 @@ dir_relative = "cblas"
 
 shutil.rmtree(dir_relative, ignore_errors=True)
 os.makedirs(dir_relative)
-for key, item in util_dyload.dyload_main(token).items():
-    with open(f"{dir_relative}/{key}.rs", "w") as f:
-        f.write(item)
+# unified module: the shared bindings file plus the crate-local loader.
+write_module(dir_relative, token)
 # -
 
 # ## LAPACK handling
@@ -374,9 +405,8 @@ dir_relative = "lapack"
 
 shutil.rmtree(dir_relative, ignore_errors=True)
 os.makedirs(dir_relative)
-for key, item in util_dyload.dyload_main(token).items():
-    with open(f"{dir_relative}/{key}.rs", "w") as f:
-        f.write(item)
+# unified module: the shared bindings file plus the crate-local loader.
+write_module(dir_relative, token)
 # -
 
 # ## LAPACKE handling
@@ -435,9 +465,8 @@ dir_relative = "lapacke"
 
 shutil.rmtree(dir_relative, ignore_errors=True)
 os.makedirs(dir_relative)
-for key, item in util_dyload.dyload_main(token).items():
-    with open(f"{dir_relative}/{key}.rs", "w") as f:
-        f.write(item)
+# unified module: the shared bindings file plus the crate-local loader.
+write_module(dir_relative, token)
 # -
 
 # ## LAPACKE_utils handling
@@ -492,15 +521,33 @@ dir_relative = "lapacke_utils"
 
 shutil.rmtree(dir_relative, ignore_errors=True)
 os.makedirs(dir_relative)
-for key, item in util_dyload.dyload_main(token).items():
-    with open(f"{dir_relative}/{key}.rs", "w") as f:
-        f.write(item)
+# unified module: the shared bindings file plus the crate-local loader.
+write_module(dir_relative, token)
 # -
+
+# ## Check mode (`--check`)
+
+# Regenerate everything above into the temporary directories and compare with
+# the committed output; non-zero exit on drift. Generated files are formatted
+# by `rustfmt` here (same edition and `rustfmt.toml` as the crate), matching
+# the `cargo fmt` applied after a real run.
+
+MODULES = ["blas", "cblas", "lapack", "lapacke", "lapacke_utils"]
+
+if "--check" in sys.argv:
+    util_dyload.check_generated_modules(path_temp, path_out, MODULES)
+    sys.exit(0)
 
 # ## Move FFI binding files to output
 
-for name in ["blas", "cblas", "lapack", "lapacke", "lapacke_utils"]:
+for name in MODULES:
     shutil.copytree(f"{path_temp}/{name}", f"{path_out}/src/{name}", dirs_exist_ok=True)
+    # the legacy files are no longer declared by any `mod.rs`, so the final
+    # `cargo fmt` does not reach them: format every generated file explicitly
+    for entry in sorted(os.listdir(f"{path_temp}/{name}")):
+        subprocess.run(
+            ["rustfmt", "--edition", "2021", f"{path_out}/src/{name}/{entry}"], check=True
+        )
 
 # ## Cargo fmt
 

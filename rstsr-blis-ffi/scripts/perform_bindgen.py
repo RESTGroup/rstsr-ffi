@@ -1,0 +1,188 @@
+# # Bindgen of BLIS and FLAME
+
+# This python file can also be opened by Jupyter notebook with jupytext extension.
+
+import subprocess
+import os
+import shutil
+import re
+
+import sys
+sys.path.append("../..")
+import util_dyload
+
+# binding provenance; must match the pinned CI version
+subprocess.run(["bindgen", "--version"])
+
+# Per-module dynamic-loading facts, emitted into each module's `loader.rs`.
+# `blis_x86_64` and `flame` own their bindings; `lapack` shares the bindings
+# from `rstsr-lapack-ffi` and only needs crate-local glue and a loader.
+LOADER_BY_MODULE = {
+    "blis_x86_64": dict(
+        lib_name="BLIS",
+        show="BLIS",
+        link="blis",
+        variants=["blis"],
+        probes=["bli_thread_set_num_threads", "dgemm_", "cblas_dgemm"],
+        keep_all=True,
+        extra_candidates="""\
+        // AOCL-BLIS convention; loading an AOCL BLIS through this crate is
+        // allowed but unsupported, as AOCL is not BLIS.
+        candidates.extend([
+            format!("{DLL_PREFIX}blis-mt{DLL_SUFFIX}"),
+            format!("{DLL_PREFIX}blis_mt{DLL_SUFFIX}"),
+        ]);""",
+    ),
+    "flame": dict(
+        lib_name="FLAME",
+        show="FLAME",
+        link="flame",
+        variants=["flame"],
+        probes=["FLA_Check_num_threads"],
+        keep_all=True,
+    ),
+    "lapack": dict(
+        lib_name="FLAME",
+        show="FLAME",
+        link="flame",
+        variants=["flame"],
+        probes=["dsyevd_"],
+        keep_all=True,
+    ),
+}
+
+
+def write_module(name, token):
+    """Write an owned module: glue, shared bindings and the crate-local loader."""
+    shutil.rmtree(name, ignore_errors=True)
+    os.makedirs(name)
+    with open(f"{name}/mod.rs", "w") as f:
+        f.write(util_dyload.dyload_mod_rs())
+    with open(f"{name}/ffi_content.rs", "w") as f:
+        f.write(util_dyload.dyload_ffi_content(token))
+    with open(f"{name}/loader.rs", "w") as f:
+        f.write(util_dyload.dyload_loader(LOADER_BY_MODULE[name]))
+
+
+def write_shared(name):
+    """Write the glue and crate-local loader of a module whose `ffi_content.rs` is a symlink."""
+    shutil.rmtree(name, ignore_errors=True)
+    os.makedirs(name)
+    with open(f"{name}/mod.rs", "w") as f:
+        f.write(util_dyload.dyload_mod_rs())
+    with open(f"{name}/loader.rs", "w") as f:
+        f.write(util_dyload.dyload_loader(LOADER_BY_MODULE[name]))
+
+
+path_cwd = os.path.abspath(os.getcwd())
+
+path_header = f"{path_cwd}/../header"
+path_temp = f"{path_cwd}/tmp"
+path_out = f"{path_cwd}/.."
+
+shutil.rmtree(path_temp, ignore_errors=True)
+shutil.copytree(path_header, path_temp)
+os.chdir(path_temp)
+
+# ## BLIS
+
+subprocess.run([
+    "bindgen",
+    "blis.h", "-o", "blis.rs",
+    "--allowlist-file", "blis.h",
+    "--default-enum-style", "rust",
+    "--no-layout-tests",
+    "--use-core",
+    "--merge-extern-blocks",
+])
+
+with open("blis.rs", "r") as f:
+    token_lines = f.readlines()
+
+token = """
+
+pub use crate::blis_types::*;
+
+"""
+for line in token_lines:
+    if "BLIS_INT_TYPE_SIZE" in line:
+        continue
+    if "BLIS_BLAS_INT_TYPE_SIZE" in line:
+        continue
+    if "pub type f77_int" in line:
+        continue
+    token += line
+
+token = token.replace("::core::ffi::", "").replace("::core::option::", "")
+
+# the CBLAS enums come from `rstsr-cblas-base`
+token = re.sub(r"\#\[repr[^=]*CBLAS_LAYOUT {[^#]*?}", "", token)
+token = re.sub(r"\#\[repr[^=]*CBLAS_TRANSPOSE {[^#]*?}", "", token)
+token = re.sub(r"\#\[repr[^=]*CBLAS_UPLO {[^#]*?}", "", token)
+token = re.sub(r"\#\[repr[^=]*CBLAS_DIAG {[^#]*?}", "", token)
+token = re.sub(r"\#\[repr[^=]*CBLAS_SIDE {[^#]*?}", "", token)
+token = re.sub(r"\#\[repr[^=]*CBLAS_ORDER {[^#]*?}", "", token)
+
+write_module("blis_x86_64", token)
+
+# ## FLAME
+
+subprocess.run([
+    "bindgen",
+    "FLAME.h", "-o", "flame.rs",
+    "--allowlist-file", "FLAME.h",
+    "--default-enum-style", "rust",
+    "--no-layout-tests",
+    "--use-core",
+    "--merge-extern-blocks",
+])
+
+with open("flame.rs", "r") as f:
+    token = f.read()
+
+token = token.replace("::core::ffi::", "").replace("::core::option::", "")
+token = "pub(crate) use crate::blis_types::*;\n\n" + token
+
+write_module("flame", token)
+
+# ## LAPACK
+
+# The bindings are symlinked to `rstsr-lapack-ffi`; the crate-owned `mod.rs`
+# glue and the crate-local loader are generated here, so the shared module
+# still loads FLAME (the LAPACK shipped with BLIS).
+write_shared("lapack")
+
+# ## Check mode (`--check`)
+
+MODULES = ["blis_x86_64", "flame", "lapack"]
+
+SHARED = {"lapack": "../../../rstsr-lapack-ffi/src/lapack/ffi_content.rs"}
+
+if "--check" in sys.argv:
+    # the shared `ffi_content.rs` is a symlink in the crate; give the temp
+    # module directory a local copy so plain `rustfmt` can resolve the child
+    # module (no unstable options).
+    for name, target in SHARED.items():
+        shared_file = f"{path_out}/../rstsr-lapack-ffi/src/{name}/ffi_content.rs"
+        if not os.path.exists(shared_file):
+            sys.exit(f"missing {shared_file}; run the rstsr-lapack-ffi generator first")
+        shutil.copy(shared_file, f"{path_temp}/{name}/ffi_content.rs")
+    util_dyload.check_generated_modules(path_temp, path_out, MODULES, SHARED)
+    sys.exit(0)
+
+# ## Move FFI binding files to output
+
+for name in ["blis_x86_64", "flame"]:
+    shutil.rmtree(f"{path_out}/src/{name}", ignore_errors=True)
+    shutil.copytree(f"{path_temp}/{name}", f"{path_out}/src/{name}")
+
+# `lapack` must keep its symlink to the shared bindings; replace the whole
+# directory (the legacy five-file set is retired) and recreate the link.
+shutil.rmtree(f"{path_out}/src/lapack", ignore_errors=True)
+os.makedirs(f"{path_out}/src/lapack")
+shutil.copy(f"{path_temp}/lapack/mod.rs", f"{path_out}/src/lapack/mod.rs")
+shutil.copy(f"{path_temp}/lapack/loader.rs", f"{path_out}/src/lapack/loader.rs")
+target = "../../../rstsr-lapack-ffi/src/lapack/ffi_content.rs"
+os.symlink(target, f"{path_out}/src/lapack/ffi_content.rs")
+
+subprocess.run(["cargo", "fmt", "-p", "rstsr-blis-ffi"])
