@@ -38,6 +38,10 @@ mod cblas {
         let c = unsafe { cblas_ddot(n, a.as_ptr(), incx, b.as_ptr(), incx) };
         println!("Loaded CBLAS library: {:?}", rstsr_lapack_ffi::cblas::loaded_library_paths());
         assert_eq!(c, 70.0);
+        // fallible lookup: a present symbol resolves, an absent one returns
+        // None
+        assert!(rstsr_lapack_ffi::cblas::try_lookup_ptr("cblas_ddot").is_some());
+        assert!(rstsr_lapack_ffi::cblas::try_lookup_ptr("__rstsr_absent_symbol__").is_none());
     }
 }
 

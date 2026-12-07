@@ -627,11 +627,9 @@ def dyload_main_unified(token, token_extra=None, loader=None):
     )
     text += _loader_rust(loader)
     # import each name only when the module uses it (keeps the output warning-free)
-    reexports = ["loaded_library_paths"]
+    reexports = ["loaded_library_paths", "lookup_ptr", "try_lookup_ptr"]
     if counters["fn"]:
-        reexports.append("lookup")
-    if counters["static"]:
-        reexports.append("lookup_ptr")
+        reexports.insert(1, "lookup")
     text += f'#[cfg(feature = "{FEATURE_DYLOAD}")]\npub use __loader::{{{", ".join(reexports)}}};\n'
     text += "\n" + body.lstrip("\n")
     return text
@@ -732,14 +730,22 @@ mod __loader {
         panic_missing_symbol(name)
     }
 
-    /// Resolve a data symbol; panics if no loaded library defines it.
-    pub fn lookup_ptr(name: &str) -> *mut core::ffi::c_void {
+    /// Resolve any symbol to its address; `None` if no loaded library defines it.
+    pub fn try_lookup_ptr(name: &str) -> Option<*mut core::ffi::c_void> {
         for (lib, _) in libs() {
             if let Ok(sym) = unsafe { lib.get::<*mut core::ffi::c_void>(name.as_bytes()) } {
-                return *sym;
+                return Some(*sym);
             }
         }
-        panic_missing_symbol(name)
+        None
+    }
+
+    /// Resolve a data symbol; panics if no loaded library defines it.
+    pub fn lookup_ptr(name: &str) -> *mut core::ffi::c_void {
+        match try_lookup_ptr(name) {
+            Some(ptr) => ptr,
+            None => panic_missing_symbol(name),
+        }
     }
 
     fn panic_missing_symbol(name: &str) -> ! {

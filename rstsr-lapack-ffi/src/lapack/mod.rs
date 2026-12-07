@@ -123,14 +123,23 @@ mod __loader {
         panic_missing_symbol(name)
     }
 
-    /// Resolve a data symbol; panics if no loaded library defines it.
-    pub fn lookup_ptr(name: &str) -> *mut core::ffi::c_void {
+    /// Resolve any symbol to its address; `None` if no loaded library defines
+    /// it.
+    pub fn try_lookup_ptr(name: &str) -> Option<*mut core::ffi::c_void> {
         for (lib, _) in libs() {
             if let Ok(sym) = unsafe { lib.get::<*mut core::ffi::c_void>(name.as_bytes()) } {
-                return *sym;
+                return Some(*sym);
             }
         }
-        panic_missing_symbol(name)
+        None
+    }
+
+    /// Resolve a data symbol; panics if no loaded library defines it.
+    pub fn lookup_ptr(name: &str) -> *mut core::ffi::c_void {
+        match try_lookup_ptr(name) {
+            Some(ptr) => ptr,
+            None => panic_missing_symbol(name),
+        }
     }
 
     fn panic_missing_symbol(name: &str) -> ! {
@@ -187,7 +196,7 @@ Please check
     }
 }
 #[cfg(feature = "dynamic-loading")]
-pub use __loader::{loaded_library_paths, lookup};
+pub use __loader::{loaded_library_paths, lookup, lookup_ptr, try_lookup_ptr};
 
 pub(crate) use core::ffi::*;
 pub use rstsr_cblas_base::*;
