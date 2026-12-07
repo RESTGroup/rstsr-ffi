@@ -153,6 +153,10 @@ with open("FLAME.h", "r") as f:
 
 # the vendored header expects the AOCL copy of omp.h
 token = token.replace("#include <omp.h>", '#include "omp.h"')
+# it also includes immintrin.h unconditionally, which only parses on an x86
+# target with SSE enabled and contributes no binding (allowlisted to FLAME.h)
+token = token.replace("#include <immintrin.h>", "")
+assert "#include <immintrin.h>" not in token
 
 with open("FLAME_rstsr.h", "w") as f:
     f.write(token)
