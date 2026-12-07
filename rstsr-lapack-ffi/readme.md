@@ -70,33 +70,4 @@ Please note that the sibling crates link the shared modules' `ffi_content.rs` by
 
 ## Changelog
 
-- v0.6.0
-
-    - **API Breaking**: Each module is now a crate-owned `mod.rs` (glue), a crate-independent `ffi_content.rs` (the bindings, current cudarc `sys` style) and a crate-local `loader.rs`. Functions are `unsafe fn` wrappers with the same signatures in both modes; variadic functions (such as `cblas_xerbla`) take their named parameters only, in both modes. `DyLoadLib`, `dyload_lib()` and `__libraries*` are removed; `loaded_library_paths()` of each module reports the loaded libraries. `MOD_NAME`, `LIB_NAME`, `LIB_NAME_SHOW` and `LIB_NAME_LINK` remain public.
-    - **Enhancements**: Loading is lazy and per symbol, which makes debug builds much smaller and faster; a missing symbol is reported with its module and the loaded library paths. The loader (library names, candidates, probe symbols, panic texts, from a per-module table in the script) is generated into each module's `loader.rs`, next to the crate-independent `ffi_content.rs` and the crate-owned `mod.rs`; a shared module's `ffi_content.rs` can therefore be symlinked while each crate keeps its own loading path. `scripts/perform_bindgen.py --check` verifies the committed output.
-    - **Dev infrastructure**: With all sibling crates migrated, the legacy five-file output is no longer generated for these modules; `scripts/perform_bindgen.py` emits only `mod.rs`, `ffi_content.rs` and `loader.rs`.
-
-- v0.5.0
-
-    - **API Breaking**: Now cargo feature `dynamic_loading` is not default.
-
-- v0.4.3
-
-    - **Additional FFIs**: Functions (such as `ddot_`) to the subroutine counterparts (such as `ddotsub_`). Some BLAS vendors just provide functions instead of subroutines.
-    - **Enhancements**: Updated panic information.
-
-- v0.4.2
-
-    - **Docs Update**
-
-- v0.4.1
-
-    - **API Breaking**: Change CBLAS enum definition to crate `rstsr-cblas-base`.
-
-- v0.4.0
-
-    - **API breaking change**: Supports and defaults to dynamic loading.
-
-- v0.2
-
-    - **API breaking change**: In v0.1, Fortran strlen option is included in f77blas and lapack binding. In v0.2, these arguments are muted. So for example, In v0.1 `dgemm_` will have 15 arguments: 13 arguments of usual usage + 2 arguments denotes string length of `transa` and `transb` arguments. In v0.2, `dgemm_` will have 13 arguments, the same to usual usage of Fortran equilvant.
+See [`CHANGELOG.md`](https://github.com/RESTGroup/rstsr-ffi/blob/main/rstsr-lapack-ffi/CHANGELOG.md) for the release notes of each version.

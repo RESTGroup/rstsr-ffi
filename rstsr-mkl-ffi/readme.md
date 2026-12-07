@@ -83,46 +83,4 @@ Optional features:
 
 ## Changelog
 
-- v0.4.0
-
-    - **API Breaking**: Each module is now a crate-owned `mod.rs` (glue), a crate-independent `ffi_content.rs` (the bindings, current cudarc `sys` style) and a crate-local `loader.rs` (the crate-specific dynamic-loading facts). Functions are `unsafe fn` wrappers with the same signatures in both modes; `DyLoadLib`, `dyload_lib()` and `__libraries*` are removed; `loaded_library_paths()` of each module reports the loaded libraries. The crate-root `CRATE_NAME`, `LIB_NAME`, `LIB_NAME_SHOW` and `LIB_NAME_LINK` are removed; those constants remain public per module.
-    - **API Breaking**: Data globals become accessor functions.
-    - **Enhancements**: Loading is lazy and per symbol; only the first candidate that loads is kept, and a missing symbol or an unfulfilled probe is reported with the module and the loaded library paths. `try_lookup_ptr()` offers a fallible lookup of any symbol. The candidate list keeps the `MKL_ROOT`/`MKLROOT`, home-directory and common-install-directory fallbacks.
-    - **Dev infrastructure**: `scripts/perform_bindgen.py --check` regenerates and compares the committed output; the script prints the bindgen version.
-    - **Docs**: Crate structure and profile guidance updated for the three-file form.
-
-- v0.3.1
-
-    - **Enhancements**: Updated vendored headers and bindings to oneAPI MKL 2026.2. No API breakage: the symbol set is additive. `gemmt` is now marked deprecated upstream (`MKL_GEMMT_DEPRECATION_MSG`, removal scheduled for oneMKL 2029.0) in favor of the new `gemmtr` routines.
-
-- v0.3.0
-
-    - **API Breaking**: Removed constants that upstream oneAPI MKL 2026.1 no longer declares: `MKL_CBWR_SSSE3`, `MKL_CBWR_SSE4_1`, `MKL_CBWR_AVX`, `MKL_CBWR_AVX512_MIC`, `MKL_CBWR_AVX512_MIC_E1`, `MKL_CBWR_SSE3`, `MKL_CBWR_ERR_INVALID_SETTINGS` and `MKL_CBWR_ERR_UNKNOWN_BRANCH` in `mkl_types`, plus `MKL_ENABLE_AVX`, `MKL_ENABLE_AVX512_MIC` and `MKL_ENABLE_AVX512_MIC_E1` in `service`. These covered CPU targets and error codes that upstream dropped; migrate to the remaining variants (e.g. `MKL_CBWR_AVX2`, `MKL_ENABLE_AVX2`).
-    - **Enhancements**: Updated vendored headers, symbol table and bindings to oneAPI MKL 2026.1 (LP64/ILP64); besides the removals above the symbol set is additive (new LAPACK `[sdcz]geqrf_batch_strided` family).
-    - **Dev infrastructure**: Regenerated with `bindgen` 0.73.2 (was 0.71.1; output is byte-identical apart from the version stamp); removed the vendored `header/symbol_table.txt` (2.5 MB) - `gen_lapack.py`'s library-coverage assert is replaced by an update-time check against the installed `libmkl_rt`.
-    - **Docs**: Corrected the crate-structure note (CBLAS enums come from `rstsr-cblas-base`; the crate does not depend on `rstsr-lapack-ffi`), and noted the OpenMP-runtime caveat of dynamic loading.
-
-- v0.2.0
-
-    - **API Breaking**: Now cargo feature `dynamic_loading` is not default.
-
-- v0.1.5
-
-    - **Enhancements**: Updated panic information.
-
-- v0.1.4
-
-    - **Docs Update**
-    - **Fix**: Fix ilp64 integer type definition in cblas module.
-
-- v0.1.2
-
-    - **API Breaking**: Change CBLAS enum definition to crate `rstsr-cblas-base`.
-
-- v0.1.1
-
-    - **Fix**: Add compatibility of definition of `blas_int` and `lapack_int`.
-
-- v0.1.0
-
-    - **Initialize**: Added blas, cblas, lapack, lapacke bindgens.
+See [`CHANGELOG.md`](https://github.com/RESTGroup/rstsr-ffi/blob/main/rstsr-mkl-ffi/CHANGELOG.md) for the release notes of each version.
