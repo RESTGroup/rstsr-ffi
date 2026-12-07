@@ -691,8 +691,7 @@ pub mod imp {
     /// Candidates: the `RSTSR_DYLOAD_*` variables first, then the
     /// library-name variants, in this order.
     fn candidates() -> Vec<String> {
-        use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
-        let mut candidates = vec![];
+@DLL_IMPORT@        let mut candidates = vec![];
         for paths in [format!("RSTSR_DYLOAD_{LIB_NAME}").as_str(), "RSTSR_DYLOAD"] {
             if let Ok(path) = std::env::var(paths) {
                 candidates.extend(path.split(":").map(|s| s.to_string()).collect::<Vec<_>>());
@@ -700,9 +699,7 @@ pub mod imp {
         }
 
         // other candidates configuration
-        let int_type = if cfg!(feature = "ilp64") { "64" } else { "32" };
-        let int_name = if cfg!(feature = "ilp64") { "ilp64" } else { "lp64" };
-        candidates.extend(vec![
+@INT_VARS@        candidates.extend(vec![
 @VARIANTS@
         ]);
 @EXTRA@
@@ -838,6 +835,15 @@ pub use imp::{loaded_library_paths, lookup, lookup_ptr, try_lookup_ptr};
 def _loader_rust(loader):
     """Render the crate-specific `loader.rs` file from the parameter table."""
     variants = []
+    dll_import = (
+        "        use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};\n"
+        if loader["variants"] or "DLL_PREFIX" in (loader.get("extra_candidates") or "")
+        else ""
+    )
+    int_vars = """\
+        let int_type = if cfg!(feature = "ilp64") { "64" } else { "32" };
+        let int_name = if cfg!(feature = "ilp64") { "ilp64" } else { "lp64" };
+""" if loader["variants"] else ""
     for name in loader["variants"]:
         variants.append(f'            format!("{{DLL_PREFIX}}{name}{{int_type}}{{DLL_SUFFIX}}"),')
         variants.append(f'            format!("{{DLL_PREFIX}}{name}_{{int_type}}{{DLL_SUFFIX}}"),')
@@ -857,9 +863,13 @@ def _loader_rust(loader):
         } else if cfg!(target_os = "linux") {
             candidates.push(format!("{DLL_PREFIX}{LIB_NAME_LINK}{DLL_SUFFIX}.0"));
         }"""
+    if loader.get("extra_candidates"):
+        extra = extra + ("\n" if extra else "") + loader["extra_candidates"]
     keep_all = loader.get("keep_all", True)
     return (
         _LOADER_FILE_TEMPLATE.replace("@PROBE@", loader["probe"])
+        .replace("@DLL_IMPORT@", dll_import)
+        .replace("@INT_VARS@", int_vars)
         .replace("@VARIANTS@", "\n".join(variants))
         .replace("@EXTRA@", extra)
         .replace("@LIB_NAME@", loader["lib_name"])
