@@ -6,7 +6,6 @@ import subprocess
 import os
 import shutil
 import re
-import filecmp
 
 from tree_sitter import Language, Parser
 import tree_sitter_rust
@@ -39,6 +38,12 @@ _MKL_CANDIDATES = """\
                 .push(PathBuf::from_iter([&home, "intel", "oneapi", "mkl", "latest", "lib"]));
             possible_dir_paths.push(PathBuf::from_iter([&home, "miniconda3", "lib"]));
         }
+        if let Some(home) = std::env::home_dir() {
+            let home = home.to_string_lossy();
+            possible_dir_paths
+                .push(PathBuf::from_iter([&home, "intel", "oneapi", "mkl", "latest", "lib"]));
+            possible_dir_paths.push(PathBuf::from_iter([&home, "miniconda3", "lib"]));
+        }
         if let Ok(mkl_root) = std::env::var("MKL_ROOT") {
             possible_dir_paths.push(PathBuf::from(mkl_root).join("lib"));
         }
@@ -57,7 +62,7 @@ LOADER_BY_MODULE = {
         show="oneAPI MKL",
         link="mkl_rt",
         variants=[],
-        probe="dgemm_",
+        probes=["dgemm_"],
         keep_all=False,
         extra_candidates=_MKL_CANDIDATES,
     ),
@@ -66,7 +71,7 @@ LOADER_BY_MODULE = {
         show="oneAPI MKL",
         link="mkl_rt",
         variants=[],
-        probe="cblas_dgemm",
+        probes=["cblas_dgemm"],
         keep_all=False,
         extra_candidates=_MKL_CANDIDATES,
     ),
@@ -75,7 +80,7 @@ LOADER_BY_MODULE = {
         show="oneAPI MKL",
         link="mkl_rt",
         variants=[],
-        probe="dsyevd_",
+        probes=["dsyevd_"],
         keep_all=False,
         extra_candidates=_MKL_CANDIDATES,
     ),
@@ -84,7 +89,7 @@ LOADER_BY_MODULE = {
         show="oneAPI MKL",
         link="mkl_rt",
         variants=[],
-        probe="LAPACKE_dsyevd",
+        probes=["LAPACKE_dsyevd"],
         keep_all=False,
         extra_candidates=_MKL_CANDIDATES,
     ),
@@ -93,7 +98,7 @@ LOADER_BY_MODULE = {
         show="oneAPI MKL",
         link="mkl_rt",
         variants=[],
-        probe="MKL_Get_Version",
+        probes=["MKL_Get_Version"],
         keep_all=False,
         extra_candidates=_MKL_CANDIDATES,
     ),
@@ -375,22 +380,7 @@ write_module("service", token)
 MODULES = ["blas", "cblas", "lapack", "lapacke", "service"]
 
 if "--check" in sys.argv:
-    drifted = []
-    for name in MODULES:
-        for entry in sorted(os.listdir(f"{path_temp}/{name}")):
-            path_generated = f"{path_temp}/{name}/{entry}"
-            subprocess.run(["rustfmt", "--edition", "2021", path_generated], check=True)
-            path_current = f"{path_out}/src/{name}/{entry}"
-            if not os.path.exists(path_current):
-                drifted.append(f"src/{name}/{entry} (missing)")
-            elif not filecmp.cmp(path_generated, path_current, shallow=False):
-                drifted.append(f"src/{name}/{entry} (differs)")
-    if drifted:
-        print("bindings drifted from the committed output:")
-        for item in drifted:
-            print(f"  {item}")
-        sys.exit(1)
-    print("all bindings up to date")
+    util_dyload.check_generated_modules(path_temp, path_out, MODULES)
     sys.exit(0)
 
 # ## Move FFI binding files to output

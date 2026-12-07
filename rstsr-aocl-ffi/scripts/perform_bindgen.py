@@ -6,7 +6,6 @@ import subprocess
 import os
 import shutil
 import re
-import filecmp
 
 import sys
 sys.path.append("../..")
@@ -18,8 +17,6 @@ subprocess.run(["bindgen", "--version"])
 # Per-module dynamic-loading facts, emitted into each module's `loader.rs`.
 # AOCL ships unversioned, un-suffixed names, so the loader takes the explicit
 # link name rather than the generic integer-width variants.
-_NAMES = """\
-        candidates.push(format!("{DLL_PREFIX}{LIB_NAME_LINK}{DLL_SUFFIX}"));"""
 
 LOADER_BY_MODULE = {
     "blis": dict(
@@ -27,36 +24,42 @@ LOADER_BY_MODULE = {
         show="AOCL Multi-threaded BLIS",
         link="blis-mt",
         variants=[],
-        probe="bli_thread_set_num_threads",
+        probes=["bli_thread_set_num_threads", "dgemm_", "cblas_dgemm"],
         keep_all=True,
-        extra_candidates=_NAMES,
+        plain=True,
     ),
     "flame": dict(
         lib_name="AOCL_FLAME",
         show="AOCL FLAME",
         link="flame",
         variants=[],
-        probe="FLA_Check_num_threads",
+        probes=["FLA_Check_num_threads", "dsyevd_"],
         keep_all=True,
-        extra_candidates=_NAMES,
+        plain=True,
     ),
     "lapack": dict(
         lib_name="AOCL_FLAME",
         show="AOCL FLAME (lapack)",
         link="flame",
         variants=[],
-        probe="dsyevd_",
+        probes=["dsyevd_"],
         keep_all=True,
-        extra_candidates=_NAMES,
+        plain=True,
+        hints=[
+            "- if your AOCL's `libflame.so` depends on `libaoclutils.so` (5.3 and later ship it), the directory holding it (e.g. `gcc/MT/lib_LP64`) must be on the loader path (`LD_LIBRARY_PATH`), even when `RSTSR_DYLOAD_AOCL_FLAME` points directly to `libflame.so`.",
+        ],
     ),
     "lapacke": dict(
         lib_name="AOCL_FLAME",
         show="AOCL FLAME (lapacke)",
         link="flame",
         variants=[],
-        probe="LAPACKE_dsyevd",
+        probes=["LAPACKE_dsyevd"],
         keep_all=True,
-        extra_candidates=_NAMES,
+        plain=True,
+        hints=[
+            "- if your AOCL's `libflame.so` depends on `libaoclutils.so` (5.3 and later ship it), the directory holding it (e.g. `gcc/MT/lib_LP64`) must be on the loader path (`LD_LIBRARY_PATH`), even when `RSTSR_DYLOAD_AOCL_FLAME` points directly to `libflame.so`.",
+        ],
     ),
 }
 
@@ -189,38 +192,18 @@ write_shared("lapacke")
 MODULES = ["blis", "flame", "lapack", "lapacke"]
 SHARED = ["lapack", "lapacke"]
 
+SHARED = {name: f"../../../rstsr-lapack-ffi/src/{name}/ffi_content.rs" for name in SHARED}
+
 if "--check" in sys.argv:
-    drifted = []
-    for name in SHARED:
-        target = f"{path_out}/../rstsr-lapack-ffi/src/{name}/ffi_content.rs"
-        if not os.path.exists(target):
-            sys.exit(f"missing {target}; run the rstsr-lapack-ffi generator first")
-        shutil.copy(target, f"{path_temp}/{name}/ffi_content.rs")
-    for name in MODULES:
-        for entry in sorted(os.listdir(f"{path_temp}/{name}")):
-            if entry == "ffi_content.rs" and name in SHARED:
-                continue
-            path_generated = f"{path_temp}/{name}/{entry}"
-            subprocess.run(["rustfmt", "--edition", "2021", path_generated], check=True)
-            path_current = f"{path_out}/src/{name}/{entry}"
-            if not os.path.exists(path_current):
-                drifted.append(f"src/{name}/{entry} (missing)")
-            elif not filecmp.cmp(path_generated, path_current, shallow=False):
-                drifted.append(f"src/{name}/{entry} (differs)")
-    for name in SHARED:
-        path_mod = f"{path_out}/src/{name}/mod.rs"
-        if os.path.islink(path_mod):
-            drifted.append(f"src/{name}/mod.rs (crate-owned file expected, found a symlink)")
-        path_link = f"{path_out}/src/{name}/ffi_content.rs"
-        target = f"../../../rstsr-lapack-ffi/src/{name}/ffi_content.rs"
-        if not os.path.islink(path_link) or os.readlink(path_link) != target:
-            drifted.append(f"src/{name}/ffi_content.rs (not a symlink to {target})")
-    if drifted:
-        print("bindings drifted from the committed output:")
-        for item in drifted:
-            print(f"  {item}")
-        sys.exit(1)
-    print("all bindings up to date")
+    # the shared `ffi_content.rs` is a symlink in the crate; give the temp
+    # module directory a local copy so plain `rustfmt` can resolve the child
+    # module (no unstable options).
+    for name, target in SHARED.items():
+        shared_file = f"{path_out}/../rstsr-lapack-ffi/src/{name}/ffi_content.rs"
+        if not os.path.exists(shared_file):
+            sys.exit(f"missing {shared_file}; run the rstsr-lapack-ffi generator first")
+        shutil.copy(shared_file, f"{path_temp}/{name}/ffi_content.rs")
+    util_dyload.check_generated_modules(path_temp, path_out, MODULES, SHARED)
     sys.exit(0)
 
 # ## Move FFI binding files to output

@@ -6,7 +6,6 @@ import subprocess
 import os
 import shutil
 import re
-import filecmp
 
 import sys
 sys.path.append("../..")
@@ -23,49 +22,45 @@ LOADER_BY_MODULE = {
         show="KML BLAS (either in kblas or klapack_full)",
         link="klapack_full",
         variants=[],
-        probe="dgemm_",
+        probes=["dgemm_"],
         keep_all=True,
+        plain=True,
+        env=["RSTSR_DYLOAD_KML"],
         extra_candidates="""\
-        candidates.extend([
-            format!("{DLL_PREFIX}{LIB_NAME_LINK}{DLL_SUFFIX}"),
-            format!("{DLL_PREFIX}kblas{DLL_SUFFIX}"),
-        ]);""",
+        candidates.push(format!("{DLL_PREFIX}kblas{DLL_SUFFIX}"));""",
     ),
     "lapack": dict(
         lib_name="KML_LAPACK",
         show="KML LAPACK (should be built to klapack_full)",
         link="klapack_full",
         variants=[],
-        probe="dsyevd_",
+        probes=["dsyevd_", "dsygvd_"],
         keep_all=True,
-        extra_candidates="""\
-        candidates.push(format!("{DLL_PREFIX}{LIB_NAME_LINK}{DLL_SUFFIX}"));""",
+        plain=True,
+        env=["RSTSR_DYLOAD_KML"],
     ),
     "kblas": dict(
         lib_name="KML_KBLAS",
         show="KML KBLAS (CBLAS within)",
         link="klapack_full",
         variants=[],
-        probe="cblas_dgemm",
+        probes=["BlasSetNumThreads", "cblas_dgemm"],
         keep_all=True,
+        plain=True,
+        env=["RSTSR_DYLOAD_KML"],
         extra_candidates="""\
-        candidates.extend([
-            format!("{DLL_PREFIX}{LIB_NAME_LINK}{DLL_SUFFIX}"),
-            format!("{DLL_PREFIX}kblas{DLL_SUFFIX}"),
-        ]);""",
+        candidates.push(format!("{DLL_PREFIX}kblas{DLL_SUFFIX}"));""",
     ),
     "service": dict(
         lib_name="KML_SERVICE",
         show="KML service",
         link="klapack_full",
         variants=[],
-        probe="KmlSetNumThreads",
+        probes=["KmlSetNumThreads"],
         keep_all=True,
+        plain=True,
         extra_candidates="""\
-        candidates.extend([
-            format!("{DLL_PREFIX}{LIB_NAME_LINK}{DLL_SUFFIX}"),
-            format!("{DLL_PREFIX}kservice{DLL_SUFFIX}"),
-        ]);""",
+        candidates.push(format!("{DLL_PREFIX}kservice{DLL_SUFFIX}"));""",
     ),
 }
 
@@ -176,38 +171,18 @@ write_shared("lapack")
 MODULES = ["blas", "lapack", "kblas", "service"]
 SHARED = ["blas", "lapack"]
 
+SHARED = {name: f"../../../rstsr-lapack-ffi/src/{name}/ffi_content.rs" for name in SHARED}
+
 if "--check" in sys.argv:
-    drifted = []
-    for name in SHARED:
-        target = f"{path_out}/../rstsr-lapack-ffi/src/{name}/ffi_content.rs"
-        if not os.path.exists(target):
-            sys.exit(f"missing {target}; run the rstsr-lapack-ffi generator first")
-        shutil.copy(target, f"{path_temp}/{name}/ffi_content.rs")
-    for name in MODULES:
-        for entry in sorted(os.listdir(f"{path_temp}/{name}")):
-            if entry == "ffi_content.rs" and name in SHARED:
-                continue
-            path_generated = f"{path_temp}/{name}/{entry}"
-            subprocess.run(["rustfmt", "--edition", "2021", path_generated], check=True)
-            path_current = f"{path_out}/src/{name}/{entry}"
-            if not os.path.exists(path_current):
-                drifted.append(f"src/{name}/{entry} (missing)")
-            elif not filecmp.cmp(path_generated, path_current, shallow=False):
-                drifted.append(f"src/{name}/{entry} (differs)")
-    for name in SHARED:
-        path_mod = f"{path_out}/src/{name}/mod.rs"
-        if os.path.islink(path_mod):
-            drifted.append(f"src/{name}/mod.rs (crate-owned file expected, found a symlink)")
-        path_link = f"{path_out}/src/{name}/ffi_content.rs"
-        target = f"../../../rstsr-lapack-ffi/src/{name}/ffi_content.rs"
-        if not os.path.islink(path_link) or os.readlink(path_link) != target:
-            drifted.append(f"src/{name}/ffi_content.rs (not a symlink to {target})")
-    if drifted:
-        print("bindings drifted from the committed output:")
-        for item in drifted:
-            print(f"  {item}")
-        sys.exit(1)
-    print("all bindings up to date")
+    # the shared `ffi_content.rs` is a symlink in the crate; give the temp
+    # module directory a local copy so plain `rustfmt` can resolve the child
+    # module (no unstable options).
+    for name, target in SHARED.items():
+        shared_file = f"{path_out}/../rstsr-lapack-ffi/src/{name}/ffi_content.rs"
+        if not os.path.exists(shared_file):
+            sys.exit(f"missing {shared_file}; run the rstsr-lapack-ffi generator first")
+        shutil.copy(shared_file, f"{path_temp}/{name}/ffi_content.rs")
+    util_dyload.check_generated_modules(path_temp, path_out, MODULES, SHARED)
     sys.exit(0)
 
 # ## Move FFI binding files to output

@@ -8,7 +8,6 @@ import subprocess
 import os
 import shutil
 import re
-import filecmp
 from tree_sitter import Language, Parser
 import tree_sitter_rust
 
@@ -49,12 +48,12 @@ def assert_absent(pattern, token, what):
 # candidate that succeeds (rstsr-openblas-ffi's rule); every lapack-ffi module
 # keeps all.
 LOADER_BY_MODULE = {
-    "blas": dict(lib_name="BLAS", show="BLAS", link="blas", variants=["blas", "lapack", "lapacke"], probe="dgemm_"),
-    "cblas": dict(lib_name="CBLAS", show="CBLAS", link="blas", variants=["blas", "lapack", "lapacke"], probe="cblas_dgemm"),
-    "lapack": dict(lib_name="LAPACK", show="LAPACK", link="lapack", variants=["lapack", "lapacke"], probe="dsyevd_"),
-    "lapacke": dict(lib_name="LAPACKE", show="LAPACKE", link="lapacke", variants=["lapacke"], probe="LAPACKE_dsyevd"),
+    "blas": dict(lib_name="BLAS", show="BLAS", link="blas", variants=["blas", "lapack", "lapacke"], probes=["dgemm_"]),
+    "cblas": dict(lib_name="CBLAS", show="CBLAS", link="blas", variants=["blas", "lapack", "lapacke"], probes=["cblas_dgemm"]),
+    "lapack": dict(lib_name="LAPACK", show="LAPACK", link="lapack", variants=["lapack", "lapacke"], probes=["dsyevd_"]),
+    "lapacke": dict(lib_name="LAPACKE", show="LAPACKE", link="lapacke", variants=["lapacke"], probes=["LAPACKE_dsyevd"]),
     "lapacke_utils": dict(
-        lib_name="LAPACKE", show="LAPACKE utilities", link="lapacke", variants=["lapacke"], probe="LAPACKE_cgb_trans"
+        lib_name="LAPACKE", show="LAPACKE utilities", link="lapacke", variants=["lapacke"], probes=["LAPACKE_cgb_trans"]
     ),
 }
 
@@ -536,24 +535,7 @@ write_module(dir_relative, token)
 MODULES = ["blas", "cblas", "lapack", "lapacke", "lapacke_utils"]
 
 if "--check" in sys.argv:
-    drifted = []
-    for name in MODULES:
-        for entry in sorted(os.listdir(f"{path_temp}/{name}")):
-            if entry == "mod_template.rs":
-                continue  # legacy template, not part of the crate output
-            path_generated = f"{path_temp}/{name}/{entry}"
-            subprocess.run(["rustfmt", "--edition", "2021", path_generated], check=True)
-            path_current = f"{path_out}/src/{name}/{entry}"
-            if not os.path.exists(path_current):
-                drifted.append(f"src/{name}/{entry} (missing)")
-            elif not filecmp.cmp(path_generated, path_current, shallow=False):
-                drifted.append(f"src/{name}/{entry} (differs)")
-    if drifted:
-        print("bindings drifted from the committed output:")
-        for item in drifted:
-            print(f"  {item}")
-        sys.exit(1)
-    print("all bindings up to date")
+    util_dyload.check_generated_modules(path_temp, path_out, MODULES)
     sys.exit(0)
 
 # ## Move FFI binding files to output
@@ -563,10 +545,9 @@ for name in MODULES:
     # the legacy files are no longer declared by any `mod.rs`, so the final
     # `cargo fmt` does not reach them: format every generated file explicitly
     for entry in sorted(os.listdir(f"{path_temp}/{name}")):
-        if entry != "mod_template.rs":
-            subprocess.run(
-                ["rustfmt", "--edition", "2021", f"{path_out}/src/{name}/{entry}"], check=True
-            )
+        subprocess.run(
+            ["rustfmt", "--edition", "2021", f"{path_out}/src/{name}/{entry}"], check=True
+        )
 
 # ## Cargo fmt
 

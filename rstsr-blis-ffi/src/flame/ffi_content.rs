@@ -12,9 +12,11 @@
     non_upper_case_globals,
     dead_code,
     unused_variables,
-    unused_unsafe
+    unused_unsafe,
+    improper_ctypes
 )]
 #![allow(clippy::missing_safety_doc, clippy::type_complexity, clippy::too_many_arguments)]
+#![allow(clippy::manual_div_ceil, clippy::ptr_offset_with_cast)]
 
 #[cfg(feature = "dynamic_loading")]
 use super::lookup;

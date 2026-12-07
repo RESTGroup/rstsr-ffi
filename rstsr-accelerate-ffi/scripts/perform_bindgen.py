@@ -3,11 +3,13 @@
 # This python file can also be opened by Jupyter notebook with jupytext extension.
 
 # The vendored headers in `../header` are the binding input; they are copied from the macOS
-# SDK (`../../header/PROVENANCE.md`). Regeneration needs `bindgen` 0.73.2, the SDK sysroot
+# SDK (`../header/PROVENANCE.md`). Regeneration needs `bindgen` 0.73.2, the SDK sysroot
 # for `<os/availability.h>`, and a python with `tree_sitter` installed (a venv is enough).
 
 # The bindings target the new LAPACK interface (`ACCELERATE_NEW_LAPACK`), whose C identifiers
-# equal the netlib ones; only the link names carry Apple's `$NEWLAPACK` suffix.
+# equal the netlib ones; only the link names carry Apple's `$NEWLAPACK` suffix. The probes in
+# `LOADER_BY_MODULE` still name the legacy identifiers and need the `$NEWLAPACK` form (LP64 or
+# ILP64); fixing them and regenerating the committed output both wait for a macOS run.
 
 import os
 import re
@@ -73,22 +75,22 @@ _FRAMEWORK_CANDIDATES = """\
 LOADER_BY_MODULE = {
     "blas": dict(
         lib_name="ACCELERATE", show="Accelerate", link="Accelerate",
-        variants=[], probe="dgemm_", keep_all=True,
+        variants=[], probes=["dgemm_"], keep_all=True,
         extra_candidates=_FRAMEWORK_CANDIDATES,
     ),
     "cblas": dict(
         lib_name="ACCELERATE", show="Accelerate", link="Accelerate",
-        variants=[], probe="cblas_dgemm", keep_all=True,
+        variants=[], probes=["cblas_dgemm"], keep_all=True,
         extra_candidates=_FRAMEWORK_CANDIDATES,
     ),
     "lapack": dict(
         lib_name="ACCELERATE", show="Accelerate", link="Accelerate",
-        variants=[], probe="dgesv_", keep_all=True,
+        variants=[], probes=["dgesv_"], keep_all=True,
         extra_candidates=_FRAMEWORK_CANDIDATES,
     ),
     "thread_api": dict(
         lib_name="ACCELERATE", show="Accelerate", link="Accelerate",
-        variants=[], probe="BLASGetThreading", keep_all=True,
+        variants=[], probes=["BLASGetThreading"], keep_all=True,
         extra_candidates=_FRAMEWORK_CANDIDATES,
     ),
 }
