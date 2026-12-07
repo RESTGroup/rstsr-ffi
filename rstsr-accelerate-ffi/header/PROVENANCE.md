@@ -11,6 +11,7 @@ build time.
 | framework version | vecLib-1126.100 (`Accelerate.tbd`) |
 | LAPACK version (new interface) | 3.12.0 (`lapack_version.h`) |
 | copied | 2026-12-02 |
+| generated | 2026-12-07, `bindgen` 0.73.2 (the stamp is kept in `src/*/ffi_content.rs`) |
 
 | file | bytes | sha256 |
 |---|---|---|

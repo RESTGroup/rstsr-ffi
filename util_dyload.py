@@ -355,11 +355,7 @@ pub mod imp {
     use std::fmt::Debug;
     use std::sync::OnceLock;
 
-    /// Symbols checked once, when the module's libraries load; all must resolve.
-    const PROBES: &[&str] = &[@PROBES@];
-    /// Panic text of the probe check.
-    const CONDITION: &str = @CONDITION@;
-
+@PROBE_DECLS@
     /// Loaded libraries, in candidate order; empty before the first lookup.
     static LIBS: OnceLock<Vec<(Library, String)>> = OnceLock::new();
 
@@ -521,6 +517,34 @@ def _probe_condition(probes):
     return "functions " + ", ".join(names[:-1]) + f", and {names[-1]} must be present in the library"
 
 
+def _probe_decls(probes):
+    """The `PROBES`/`CONDITION` declarations of one loader.
+
+    `probes` is a list of symbol names (one unconditional set), or a list of
+    `(cfg, names)` pairs when the looked-up symbols change with a cargo
+    feature; the latter emits one gated pair per arm.
+    """
+    probe_doc = "    /// Symbols checked once, when the module's libraries load; all must resolve.\n"
+    condition_doc = "    /// Panic text of the probe check.\n"
+    if not probes or not isinstance(probes[0], tuple):
+        names = ", ".join(f'"{probe}"' for probe in probes)
+        return (
+            probe_doc
+            + f"    const PROBES: &[&str] = &[{names}];\n"
+            + condition_doc
+            + f"    const CONDITION: &str = {_rust_str(_probe_condition(probes))};\n"
+        )
+    blocks = []
+    for index, (cfg, names) in enumerate(probes):
+        rendered = ", ".join(f'"{name}"' for name in names)
+        doc = probe_doc if index == 0 else ""
+        blocks.append(f"{doc}    #[cfg({cfg})]\n    const PROBES: &[&str] = &[{rendered}];\n")
+        doc = condition_doc if index == 0 else ""
+        condition = _rust_str(_probe_condition(names))
+        blocks.append(f"{doc}    #[cfg({cfg})]\n    const CONDITION: &str = {condition};\n")
+    return "".join(blocks)
+
+
 def _loader_rust(loader):
     """Render the crate-specific `loader.rs` file from the parameter table."""
     variants = []
@@ -571,8 +595,7 @@ def _loader_rust(loader):
     env.append('"RSTSR_DYLOAD"')
     keep_all = loader.get("keep_all", True)
     text = (
-        _LOADER_FILE_TEMPLATE.replace("@PROBES@", ", ".join(f'"{probe}"' for probe in loader["probes"]))
-        .replace("@CONDITION@", _rust_str(_probe_condition(loader["probes"])))
+        _LOADER_FILE_TEMPLATE.replace("@PROBE_DECLS@", _probe_decls(loader["probes"]))
         .replace("@DLL_IMPORT@", dll_import)
         .replace("@ENV@", ", ".join(env))
         .replace("@CANDIDATES_BODY@", int_vars + variant_block + plain_line + extra)
@@ -591,7 +614,13 @@ def _loader_rust(loader):
 
 
 def dyload_loader(loader):
-    """Emit the crate-specific `loader.rs` for one module."""
+    """Emit the crate-specific `loader.rs` for one module.
+
+    `loader` is the crate script's per-module table: `lib_name`, `show`,
+    `link`, `variants`, `plain`, `probes` (symbol names, or `(cfg, names)`
+    pairs when the looked-up symbols change with a cargo feature), `env`,
+    `hints`, `keep_all`, `versioned` and `extra_candidates`.
+    """
     return _loader_rust(loader)
 
 
