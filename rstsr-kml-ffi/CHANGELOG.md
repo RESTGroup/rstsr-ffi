@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.3.1 -- 2026-12-12
+
+### Dev infrastructure
+
+- Bindings regenerated with the workspace's Rust `bindings_generator`; the declared API is unchanged.
+
 ## v0.3.0 -- 2026-12-07
 
 ### API Breaking

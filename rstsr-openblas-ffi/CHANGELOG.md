@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.7.1 -- 2026-12-12
+
+### Dev infrastructure
+
+- Bindings regenerated with the workspace's Rust `bindings_generator`, which now runs on macOS as well; the declared API is unchanged.
+
 ## v0.7.0 -- 2026-12-07
 
 ### API Breaking

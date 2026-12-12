@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.4.1 -- 2026-12-12
+
+### Fix
+
+- The `MKL_*_SELECT_FUNCTION_*` and `LAPACK_*_SELECT*` callback typedefs are now `unsafe extern "C" fn`, matching the C declarations.
+
+### Dev infrastructure
+
+- Bindings regenerated with the workspace's Rust `bindings_generator`; the rest of the API is unchanged.
+
 ## v0.4.0 -- 2026-12-07
 
 ### API Breaking
