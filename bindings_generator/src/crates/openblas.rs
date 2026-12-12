@@ -53,6 +53,15 @@ extern "C" {
 }
 "#;
 
+// Parse-only shim: macOS's <sched.h> has no glibc `cpu_set_t`; mirror its
+// 64-bit layout so the Linux affinity declarations parse identically.
+const LINUX_SCHED_PARSE_BLOCK: &str = r#"#if defined(__APPLE__)
+typedef unsigned long __cpu_mask;
+typedef struct { __cpu_mask __bits[1024 / (8 * sizeof(__cpu_mask))]; } cpu_set_t;
+#else
+#include <sched.h>
+#endif"#;
+
 const fn openblas_loader(probe: &'static [&'static str]) -> LoaderConfig {
     LoaderConfig {
         lib_name: "OPENBLAS",
@@ -85,6 +94,7 @@ pub fn run(ctx: &RunCtx<'_>) -> Result<()> {
     {
         let h = fs::read_to_string(scratch.join("openblas_config_template.h"))?;
         let h = replace_required(&h, "#define xdouble double", "typedef double xdouble;")?;
+        let h = replace_required(&h, "#include <sched.h>", LINUX_SCHED_PARSE_BLOCK)?;
         let h = format!("#define OPENBLAS_NEEDBUNDERSCORE\n{h}");
         fs::write(scratch.join("common_parse.h"), h)?;
     }
