@@ -1,0 +1,17 @@
+[package]
+name = "bindings_generator"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+anyhow = "1"
+bindgen = { version = "=0.73.2", default-features = false, features = ["runtime"] }
+clap = { version = "4", features = ["derive", "env"] }
+proc-macro2 = "1"
+quote = "1"
+regex = "1"
+syn = { version = "2", features = ["full", "visit-mut", "extra-traits"] }
+
+[profile.dev]
+opt-level = 2

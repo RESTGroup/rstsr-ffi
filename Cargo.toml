@@ -10,6 +10,7 @@ members = [
     "rstsr-kml-ffi",
     "rstsr-accelerate-ffi",
 ]
+exclude = ["bindings_generator"]
 
 [workspace.package]
 edition = "2021"

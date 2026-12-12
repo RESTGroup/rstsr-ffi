@@ -1,7 +1,7 @@
 # Header provenance
 
 The six headers in this directory are copied verbatim from the macOS SDK. They are the
-binding input for `../scripts/perform_bindgen.py`; nothing in this crate includes them at
+binding input for `../../bindings_generator`; nothing in this crate includes them at
 build time.
 
 | item | value |
