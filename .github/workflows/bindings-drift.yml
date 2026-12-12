@@ -1,9 +1,10 @@
 name: bindings drift
 
-# Regenerate the bindings and compare with the committed output.
-# bindgen is pinned HERE ONLY; bump this line in the same PR that
-# regenerates. The upstream revision is the one the bindings were made
-# from (see the crate readme).
+# Regenerate the bindings with `bindings_generator` and compare with the
+# committed output. The bindgen version is pinned in
+# `bindings_generator/Cargo.toml`; bump it in the same PR that regenerates.
+# The upstream revision is the one the bindings were made from (see the crate
+# readme).
 on:
   push:
     branches:
@@ -20,33 +21,14 @@ jobs:
           repository: Reference-LAPACK/lapack
           ref: v3.12.1
           path: lapack-upstream
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Install bindgen (pinned), tree-sitter, libclang and rustfmt
+      - name: Install libclang and rustfmt
         run: |
           sudo apt-get update
           sudo apt-get install -y libclang-dev
-          cargo install bindgen-cli --version 0.73.2
-          pip install tree_sitter==0.26.0 tree_sitter_rust==0.24.2
           rustup component add rustfmt
-      - name: Regenerate and compare (rstsr-lapack-ffi)
-        run: cd rstsr-lapack-ffi/scripts && python3 perform_bindgen.py --check
+      - name: Regenerate and compare (all crates)
+        run: cargo run --manifest-path bindings_generator/Cargo.toml -- --accelerate-linux-stub --check
         env:
           RSTSR_LAPACK_REPO: ${{ github.workspace }}/lapack-upstream
       - name: Vendored headers match upstream (rstsr-lapack-ffi)
         run: git diff --exit-code -- rstsr-lapack-ffi/header
-      # rstsr-openblas-ffi generates from its vendored headers (no upstream
-      # checkout) and also checks that its shared `ffi_content.rs` files are
-      # symlinks to the rstsr-lapack-ffi copies (each crate owns its `mod.rs`
-      # and `loader.rs`).
-      - name: Regenerate and compare (rstsr-openblas-ffi)
-        run: cd rstsr-openblas-ffi/scripts && python3 perform_bindgen.py --check
-      - name: Regenerate and compare (rstsr-blis-ffi)
-        run: cd rstsr-blis-ffi/scripts && python3 perform_bindgen.py --check
-      - name: Regenerate and compare (rstsr-aocl-ffi)
-        run: cd rstsr-aocl-ffi/scripts && python3 perform_bindgen.py --check
-      - name: Regenerate and compare (rstsr-mkl-ffi)
-        run: cd rstsr-mkl-ffi/scripts && python3 perform_bindgen.py --check
-      - name: Regenerate and compare (rstsr-kml-ffi)
-        run: cd rstsr-kml-ffi/scripts && python3 perform_bindgen.py --check
